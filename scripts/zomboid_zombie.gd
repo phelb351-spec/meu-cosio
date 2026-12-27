@@ -291,16 +291,16 @@ func _build_organic_zombie() -> void:
 	_rig.name = "ZombieRig"
 	add_child(_rig)
 
-	# Sombra suave de contato no chão
+	# Sombra suave de contato no chão (contact_shadow.png — ZERO zumbi flutuando!)
 	_shadow = MeshInstance3D.new()
 	var sq := QuadMesh.new()
-	sq.size = Vector2(0.86, 0.86)
+	sq.size = Vector2(1.06, 1.06)
 	_shadow.mesh = sq
 	_shadow.rotation_degrees.x = -90.0
-	_shadow.position = Vector3(0.0, 0.022, 0.0)
+	_shadow.position = Vector3(0.0, 0.018, 0.0)
 	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var smat := StandardMaterial3D.new()
-	smat.albedo_texture = _make_blob_tex(Color(0.02, 0.02, 0.03), 0.52)
+	smat.albedo_texture = PBRMaterials.load_tex("contact_shadow.png")
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow.material_override = smat
@@ -312,7 +312,7 @@ func _build_organic_zombie() -> void:
 	bq.size = Vector2(1.32, 1.32)
 	_blood_pool.mesh = bq
 	_blood_pool.rotation_degrees.x = -90.0
-	_blood_pool.position = Vector3(0.0, 0.024, 0.25)
+	_blood_pool.position = Vector3(0.0, 0.020, 0.25)
 	_blood_pool.visible = false
 	_blood_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var bmat := StandardMaterial3D.new()
@@ -322,7 +322,7 @@ func _build_organic_zombie() -> void:
 	_blood_pool.material_override = bmat
 	_rig.add_child(_blood_pool)
 
-	# Texturas PBR sóbrias e sujas estilo ksjf5s.jpg (UV 1x1 sem repetir manchas!)
+	# Texturas PBR sóbrias e sujas estilo ksjf5s.jpg e 3f7y19.jpg
 	var cloth_idx := _visual_seed % 4
 	var skin_mat := PBRMaterials.make_pbr("zombie_skin", Vector3(1.0, 1.0, 1.0), 0.5, 0.0)
 	var shirt_mat := PBRMaterials.make_pbr("zombie_cloth_%d" % cloth_idx, Vector3(1.0, 1.0, 1.0), 0.7, 0.0)
@@ -334,65 +334,65 @@ func _build_organic_zombie() -> void:
 	var eye_mat := PBRMaterials.make_solid(Color(0.09, 0.08, 0.08), 0.82)
 	_body_mats = [skin_mat, shirt_mat, pants_mat]
 
-	# === PELVIS, SPINE & CHEST ORGÂNICOS ===
+	# === PELVIS, SPINE & CHEST ORGÂNICOS E ESGUIOS (3f7y19.jpg!) ===
 	_pelvis = _make_joint("Pelvis", _rig, Vector3(0.0, 0.88, 0.0))
-	_add_m(_pelvis, _tapered(0.145, 0.138, 0.16, 0.72), Vector3.ZERO, pants_mat)
+	_add_m(_pelvis, _tapered(0.124, 0.118, 0.16, 0.72), Vector3.ZERO, pants_mat)
 
 	_spine = _make_joint("Spine", _pelvis, Vector3(0.0, 0.08, 0.0))
-	_add_m(_spine, _tapered(0.138, 0.155, 0.21, 0.68), Vector3(0.0, 0.10, 0.0), shirt_mat)
+	_add_m(_spine, _tapered(0.118, 0.134, 0.21, 0.68), Vector3(0.0, 0.10, 0.0), shirt_mat)
 
 	_chest = _make_joint("Chest", _spine, Vector3(0.0, 0.21, 0.0))
-	_add_m(_chest, _tapered(0.155, 0.172, 0.25, 0.68), Vector3(0.0, 0.11, 0.0), shirt_mat)
+	_add_m(_chest, _tapered(0.132, 0.148, 0.24, 0.68), Vector3(0.0, 0.11, 0.0), shirt_mat)
 	# Pescoço + Cabeça esculpida
-	_add_m(_chest, _tapered(0.055, 0.050, 0.08, 0.92), Vector3(0.0, 0.26, -0.01), skin_mat)
+	_add_m(_chest, _tapered(0.048, 0.044, 0.08, 0.92), Vector3(0.0, 0.25, -0.01), skin_mat)
 
-	_head = _make_joint("Head", _chest, Vector3(0.0, 0.30, -0.015))
+	_head = _make_joint("Head", _chest, Vector3(0.0, 0.295, -0.012))
 	var cranium := SphereMesh.new()
-	cranium.radius = 0.102
-	cranium.height = 0.215
+	cranium.radius = 0.094
+	cranium.height = 0.205
 	cranium.radial_segments = 10
 	cranium.rings = 6
-	var cr_i := _add_m(_head, cranium, Vector3(0.0, 0.105, 0.0), skin_mat)
-	cr_i.scale = Vector3(0.90, 1.04, 0.96)
-	# Olhos fundos + cabelo bagunçado
+	var cr_i := _add_m(_head, cranium, Vector3(0.0, 0.102, 0.0), skin_mat)
+	cr_i.scale = Vector3(0.88, 1.04, 0.96)
+	# Olhos fundos sutis + cabelo
 	var eye := SphereMesh.new()
-	eye.radius = 0.016
-	eye.height = 0.028
-	_add_m(_head, eye, Vector3(-0.034, 0.118, -0.088), eye_mat)
-	_add_m(_head, eye, Vector3(0.034, 0.118, -0.088), eye_mat)
+	eye.radius = 0.011
+	eye.height = 0.018
+	_add_m(_head, eye, Vector3(-0.028, 0.114, -0.082), eye_mat)
+	_add_m(_head, eye, Vector3(0.028, 0.114, -0.082), eye_mat)
 	if _visual_seed % 5 != 0:
 		var hair := SphereMesh.new()
-		hair.radius = 0.108
-		hair.height = 0.15
+		hair.radius = 0.098
+		hair.height = 0.145
 		hair.radial_segments = 9
 		hair.rings = 5
-		_add_m(_head, hair, Vector3(0.0, 0.155, 0.022), hair_mat)
+		_add_m(_head, hair, Vector3(0.0, 0.145, 0.020), hair_mat)
 
-	# === BRAÇOS ARTICULADOS ORGÂNICOS (ZERO CAIXAS!) ===
+	# === BRAÇOS ARTICULADOS ORGÂNICOS ENCAIXADOS ===
 	for side in [-1.0, 1.0]:
-		var sh := _make_joint("Sh", _chest, Vector3(side * 0.21, 0.18, 0.0))
+		var sh := _make_joint("Sh", _chest, Vector3(side * 0.172, 0.18, 0.0))
 		var cap_s := SphereMesh.new()
-		cap_s.radius = 0.062
-		cap_s.height = 0.12
+		cap_s.radius = 0.052
+		cap_s.height = 0.105
 		cap_s.radial_segments = 8
 		cap_s.rings = 4
 		_add_m(sh, cap_s, Vector3(0.0, -0.01, 0.0), shirt_mat)
-		_add_m(sh, _tapered(0.050, 0.060, 0.25, 0.92), Vector3(0.0, -0.125, 0.0), shirt_mat)
+		_add_m(sh, _tapered(0.042, 0.050, 0.24, 0.92), Vector3(0.0, -0.120, 0.0), shirt_mat)
 
-		var fa := _make_joint("Fa", sh, Vector3(0.0, -0.25, 0.0))
+		var fa := _make_joint("Fa", sh, Vector3(0.0, -0.24, 0.0))
 		var elb := SphereMesh.new()
-		elb.radius = 0.044
-		elb.height = 0.088
+		elb.radius = 0.038
+		elb.height = 0.076
 		elb.radial_segments = 8
 		elb.rings = 4
 		_add_m(fa, elb, Vector3.ZERO, skin_mat)
-		_add_m(fa, _tapered(0.036, 0.046, 0.23, 0.92), Vector3(0.0, -0.115, 0.0), skin_mat)
+		_add_m(fa, _tapered(0.031, 0.040, 0.23, 0.92), Vector3(0.0, -0.115, 0.0), skin_mat)
 		var hand := SphereMesh.new()
-		hand.radius = 0.042
-		hand.height = 0.095
+		hand.radius = 0.035
+		hand.height = 0.080
 		hand.radial_segments = 7
 		hand.rings = 4
-		_add_m(fa, hand, Vector3(0.0, -0.245, -0.01), skin_mat)
+		_add_m(fa, hand, Vector3(0.0, -0.240, -0.01), skin_mat)
 
 		if side < 0.0:
 			_shoulder_l = sh
@@ -401,16 +401,16 @@ func _build_organic_zombie() -> void:
 			_shoulder_r = sh
 			_forearm_r = fa
 
-	# === PERNAS ARTICULADAS ORGÂNICAS (COXA + JOELHO + CANELA + SAPATO) ===
+	# === PERNAS ARTICULADAS ORGÂNICAS ===
 	for side in [-1.0, 1.0]:
-		var hp := _make_joint("Hp", _pelvis, Vector3(side * 0.095, -0.04, 0.0))
+		var hp := _make_joint("Hp", _pelvis, Vector3(side * 0.078, -0.04, 0.0))
 		var hcap := SphereMesh.new()
-		hcap.radius = 0.076
-		hcap.height = 0.15
+		hcap.radius = 0.066
+		hcap.height = 0.13
 		hcap.radial_segments = 8
 		hcap.rings = 4
 		_add_m(hp, hcap, Vector3(0.0, -0.02, 0.0), pants_mat)
-		_add_m(hp, _tapered(0.064, 0.082, 0.41, 0.92), Vector3(0.0, -0.205, 0.0), pants_mat)
+		_add_m(hp, _tapered(0.056, 0.072, 0.41, 0.92), Vector3(0.0, -0.205, 0.0), pants_mat)
 
 		var sn := _make_joint("Sn", hp, Vector3(0.0, -0.41, 0.0))
 		var kcap := SphereMesh.new()

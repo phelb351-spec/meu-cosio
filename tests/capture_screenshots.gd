@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Captura 4 screenshots reais da v4 para comparação lado a lado com as fotos de referência do Project Zomboid!
+# Captura 5 screenshots reais da v5 para auditoria lado a lado contra jqahrr.jpg, ndfhdb.jpg, 89zxyi.png e ksjf5s.jpg!
 var _out_dir: String = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/c60468bb-dcf0-4b20-9fae-8cd8c4ffe4c3"
 
 
@@ -23,46 +23,88 @@ func _run_captures(main_scene: Node) -> void:
 
 	var player: Node3D = main_scene.get_node_or_null("Player")
 	var cam_rig: Node3D = main_scene.get_node_or_null("ZomboidCamera")
+	var hud: Node = main_scene.get_node_or_null("TouchControls")
 
 	if player and cam_rig:
-		# 1. Início de jogo DENTRO da Casa Suburbana Mobiliada (sofá c/ almofadas, pia, estante c/ livros, TV c/ antena)
-		player.global_position = Vector3(-9.8, 0.14, -4.4)
-		cam_rig.target_zoom = 10.2
-		cam_rig.camera.size = 10.2
-		cam_rig.global_position = player.global_position + Vector3(0.2, 0.9, -0.1)
-		await _wait_frames(10)
-		await _save_shot("zomboid_v4_01_starting_house.png")
+		var cm: ZomboidCharacterModel = player.character_model
 
-		# 2. Recriação direta de tg7l36.jpg & ic7sy0.jpg: garagem bege, hatchback vermelho 100% visível, casa c/ lama na base, pinheiro, piquenique e horta limpa!
-		player.global_position = Vector3(-5.8, 0.05, -9.8)
-		player._facing_dir = Vector3(-0.75, 0.0, -0.65).normalized()
-		cam_rig.target_zoom = 13.0
-		cam_rig.camera.size = 13.0
-		cam_rig.global_position = Vector3(-7.0, 0.9, -6.4)
-		await _wait_frames(10)
-		await _save_shot("zomboid_v4_02_driveway_suburban.png")
+		# 1. RECRIAÇÃO 1:1 jqahrr.jpg: Interior da casa à noite (civil camisa branca + calça escura, sem mochila, desarmado)
+		cm.outfit = ZomboidCharacterModel.OutfitPreset.CIVILIAN
+		cm.show_backpack = false
+		cm.weapon_type = ZomboidCharacterModel.WeaponType.UNARMED
+		main_scene.call("set_weather_mode", 2) # RAINY_NIGHT_FOG (22:15 com luz da rede ON)
+		if hud:
+			hud.toast_panel.visible = false
+			hud.set_weapon_label("Desarmado")
+		player.global_position = Vector3(-10.85, 0.14, -4.35)
+		player._facing_dir = Vector3(0.7, 0.0, 0.7).normalized()
+		cam_rig.target_zoom = 8.6
+		cam_rig.camera.size = 8.6
+		cam_rig.global_position = Vector3(-10.55, 0.9, -4.45)
+		await _wait_frames(14)
+		await _save_shot("zomboid_v5_01_interior_lit_night.png")
 
-		# 3. Rua principal de perto: asfalto anti-tiling limpo + carros lofted esculpidos + zumbis orgânicos sóbrios!
-		player.global_position = Vector3(-4.6, 0.05, -17.0)
-		player._facing_dir = Vector3(0.85, 0.0, -0.5).normalized()
-		player.set_virtual_aim(true)
-		cam_rig.target_zoom = 8.4
-		cam_rig.camera.size = 8.4
-		cam_rig.global_position = Vector3(-3.2, 0.9, -17.4)
-		await _wait_frames(10)
-		await _save_shot("zomboid_v4_03_street_cars_zombies.png")
-
-		# 4. Noite Chuvosa Azulada (ksjf5s & 7c9y7g): Lanterna SpotLight3D, postes na calçada norte, van livre do toldo, neon OPEN e horda!
-		player.set_virtual_aim(false)
-		player.global_position = Vector3(-0.8, 0.05, -19.8)
+		# 2. APAGÃO / SEM LUZ DENTRO DA CASA + LANTERNA REAL! (23:45 BLACKOUT_NIGHT)
+		main_scene.call("set_weather_mode", 3) # BLACKOUT_NIGHT (sem luz, TV apagada!)
+		main_scene.call("_on_flashlight_toggled") # Liga lanterna do jogador!
+		if hud:
+			hud.toast_panel.visible = false
 		player._facing_dir = Vector3(0.65, 0.0, -0.75).normalized()
-		main_scene.call("_on_weather_toggle")
-		main_scene.call("_on_flashlight_toggled")
-		cam_rig.target_zoom = 11.8
-		cam_rig.camera.size = 11.8
-		cam_rig.global_position = Vector3(1.6, 0.9, -22.0)
 		await _wait_frames(12)
-		await _save_shot("zomboid_v4_04_night_flashlight_neon.png")
+		await _save_shot("zomboid_v5_02_interior_blackout_flashlight.png")
+
+		# 3. RECRIAÇÃO 1:1 ndfhdb.jpg (18:00): Casa 2 andares taupe em L, garagem porta verde, janelas PZ, cerca cedro, SUVs!
+		cm.outfit = ZomboidCharacterModel.OutfitPreset.SURVIVOR
+		cm.show_backpack = true
+		cm.weapon_type = ZomboidCharacterModel.WeaponType.UNARMED
+		main_scene.call("_on_flashlight_toggled") # Desliga lanterna para o entardecer
+		main_scene.call("set_weather_mode", 1) # GOLDEN_DUSK (18:00 natural!)
+		if hud:
+			hud.toast_panel.visible = false
+			hud.set_weapon_label("Desarmado")
+		player.global_position = Vector3(-11.4, 0.05, 24.5)
+		player._facing_dir = Vector3(0.7, 0.0, 0.7).normalized()
+		cam_rig.target_zoom = 16.0
+		cam_rig.camera.size = 16.0
+		cam_rig.global_position = Vector3(-11.8, 0.9, 21.8)
+		await _wait_frames(14)
+		await _save_shot("zomboid_v5_03_dusk_1800_suburban.png")
+
+		# 4. RECRIAÇÃO 1:1 89zxyi.png (14:40): Cruzamento 4 vias, Muscle Car Dourado curvo com para-brisa trincado + pistola silenciada!
+		cm.outfit = ZomboidCharacterModel.OutfitPreset.SURVIVOR
+		cm.show_backpack = true
+		cm.weapon_type = ZomboidCharacterModel.WeaponType.PISTOL_SUPPRESSED
+		main_scene.call("set_weather_mode", 0) # MORNING_OVERCAST (14:40!)
+		if hud:
+			hud.toast_panel.visible = false
+			hud.set_weapon_label("Pistola")
+		player.global_position = Vector3(28.08, 0.05, -20.15)
+		player._using_touch_ui = true
+		player._facing_dir = Vector3(-0.78, 0.0, 0.62).normalized()
+		player.set_virtual_aim(true)
+		cam_rig.target_zoom = 6.5
+		cam_rig.camera.size = 6.5
+		cam_rig.global_position = Vector3(26.9, 0.9, -20.55)
+		await _wait_frames(12)
+		if hud:
+			hud.context_btn.visible = false
+		await _save_shot("zomboid_v5_04_crosswalk_muscle_car.png")
+
+		# 5. APAGÃO / SEM LUZ NA RUA CHUVOSA COM LANTERNA ILUMINANDO OS ZUMBIS & VIATURA! (23:45 BLACKOUT_NIGHT)
+		player.set_virtual_aim(false)
+		cm.weapon_type = ZomboidCharacterModel.WeaponType.BASEBALL_BAT
+		main_scene.call("set_weather_mode", 3) # BLACKOUT_NIGHT (postes e neon 100% MORTOS!)
+		main_scene.call("_on_flashlight_toggled") # Liga lanterna na rua escura!
+		if hud:
+			hud.toast_panel.visible = false
+			hud.set_weapon_label("Taco")
+		player.global_position = Vector3(-4.2, 0.05, -17.6)
+		player._facing_dir = Vector3(0.95, 0.0, -0.25).normalized()
+		cam_rig.target_zoom = 10.4
+		cam_rig.camera.size = 10.4
+		cam_rig.global_position = Vector3(-1.4, 0.9, -17.8)
+		await _wait_frames(14)
+		await _save_shot("zomboid_v5_05_blackout_street_flashlight.png")
 
 	print("CAPTURES_DONE")
 	quit(0)

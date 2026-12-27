@@ -10,6 +10,10 @@ enum VehicleStyle {
 	PICKUP_RED,
 	POLICE_CRUISER,
 	DELIVERY_VAN,
+	SEDAN_BURGUNDY,
+	MUSCLE_GOLD,
+	SUV_WHITE,
+	SUV_TAN,
 }
 
 @export var style: VehicleStyle = VehicleStyle.SEDAN_BLUE:
@@ -61,6 +65,14 @@ func get_display_name() -> String:
 			return "Viatura Polícia Knox"
 		VehicleStyle.DELIVERY_VAN:
 			return "Franklin Valuline (Van)"
+		VehicleStyle.SEDAN_BURGUNDY:
+			return "Chevalier Cerise (Sedan Vinho)"
+		VehicleStyle.MUSCLE_GOLD:
+			return "Chevalier Cossette (Muscle)"
+		VehicleStyle.SUV_WHITE:
+			return "Franklin All-Terrain (SUV Branco)"
+		VehicleStyle.SUV_TAN:
+			return "Dash Rancher 4x4 (SUV Bege)"
 	return "Veículo"
 
 
@@ -255,6 +267,34 @@ func _build_vehicle() -> void:
 			wheel_z_front = -1.42
 			wheel_z_rear = 1.46
 			mirror_z = -1.10
+		VehicleStyle.SEDAN_BURGUNDY:
+			paint_prefix = "car_burgundy"
+			body_len = 4.52
+			body_w = 1.80
+			wheel_z_front = -1.36
+			wheel_z_rear = 1.36
+			mirror_z = -0.58
+		VehicleStyle.MUSCLE_GOLD:
+			paint_prefix = "car_gold"
+			body_len = 4.68
+			body_w = 1.88
+			wheel_z_front = -1.38
+			wheel_z_rear = 1.32
+			mirror_z = -0.32
+		VehicleStyle.SUV_WHITE:
+			paint_prefix = "car_suv_white"
+			body_len = 4.54
+			body_w = 1.86
+			wheel_z_front = -1.38
+			wheel_z_rear = 1.38
+			mirror_z = -0.52
+		VehicleStyle.SUV_TAN:
+			paint_prefix = "car_suv_tan"
+			body_len = 4.58
+			body_w = 1.86
+			wheel_z_front = -1.38
+			wheel_z_rear = 1.38
+			mirror_z = -0.52
 
 	# Colisor do veículo
 	var col := CollisionShape3D.new()
@@ -269,16 +309,16 @@ func _build_vehicle() -> void:
 	_visual_root.name = "VehicleVisual"
 	add_child(_visual_root)
 
-	# Sombra suave de contato no chão (sempre ancorada sob o carro!)
+	# Sombra suave de contato no chão (sempre ancorada sob o carro — EXATO 89zxyi.png & blljb9.jpg!)
 	var shadow := MeshInstance3D.new()
 	var squad := QuadMesh.new()
-	squad.size = Vector2(body_w + 0.75, body_len + 0.72)
+	squad.size = Vector2(body_w + 0.85, body_len + 0.82)
 	shadow.mesh = squad
 	shadow.rotation_degrees.x = -90.0
-	shadow.position = Vector3(0.0, 0.022, 0.0)
+	shadow.position = Vector3(0.0, 0.018, 0.0)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var smat := StandardMaterial3D.new()
-	smat.albedo_texture = _make_car_shadow_tex()
+	smat.albedo_texture = PBRMaterials.load_tex("car_shadow.png")
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shadow.material_override = smat
@@ -288,27 +328,38 @@ func _build_vehicle() -> void:
 	_body_tilt.name = "BodyTilt"
 	_visual_root.add_child(_body_tilt)
 
-	# Materiais limpos calibrados em tg7l36.jpg (sem grade no teto, vidro azul-prata claro reflexivo!)
+	# Materiais realistas calibrados em 89zxyi.png, blljb9.jpg e j83gxx.jpg
 	var paint_mat := PBRMaterials.make_pbr(paint_prefix, Vector3(1.0, 1.0, 1.0), 0.35, 0.0)
-	paint_mat.metallic = 0.14
-	var trim_mat := PBRMaterials.make_solid(Color(0.11, 0.11, 0.12), 0.80, 0.10)
-	var rubber_mat := PBRMaterials.make_solid(Color(0.08, 0.08, 0.09), 0.88, 0.05)
-	var glass_mat := PBRMaterials.make_solid(Color(0.50, 0.56, 0.60), 0.16, 0.32)
-	var chrome_mat := PBRMaterials.make_solid(Color(0.78, 0.80, 0.82), 0.25, 0.72)
-	var plate_mat := PBRMaterials.make_solid(Color(0.90, 0.90, 0.86), 0.58)
-	var amber_mat := PBRMaterials.make_solid(Color(0.86, 0.48, 0.08), 0.25)
-	var tire_mat := PBRMaterials.make_solid(Color(0.10, 0.10, 0.11), 0.90)
-	var rim_mat := PBRMaterials.make_solid(Color(0.78, 0.79, 0.76), 0.35, 0.45)
-	var hub_mat := PBRMaterials.make_solid(Color(0.22, 0.22, 0.24), 0.55)
+	paint_mat.metallic = 0.18
+	var trim_mat := PBRMaterials.make_solid(Color(0.09, 0.09, 0.10), 0.82, 0.12)
+	var rubber_mat := PBRMaterials.make_solid(Color(0.06, 0.06, 0.07), 0.90, 0.05)
+
+	# Vidro automotivo fumê com reflexo diagonal de céu (ZERO azul cartoon!)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_texture = PBRMaterials.load_tex("car_glass.png")
+	glass_mat.roughness = 0.14
+	glass_mat.metallic = 0.28
+	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	var chrome_mat := PBRMaterials.make_solid(Color(0.72, 0.75, 0.78), 0.22, 0.78)
+	var plate_mat := PBRMaterials.make_solid(Color(0.86, 0.86, 0.82), 0.58)
+	var amber_mat := PBRMaterials.make_solid(Color(0.82, 0.44, 0.08), 0.25)
+	var tire_mat := PBRMaterials.make_solid(Color(0.08, 0.085, 0.09), 0.92)
+
+	var rim_face_mat := StandardMaterial3D.new()
+	rim_face_mat.albedo_texture = PBRMaterials.load_tex("wheel_rim.png")
+	rim_face_mat.roughness = 0.36
+	rim_face_mat.metallic = 0.58
+	rim_face_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	rim_face_mat.alpha_scissor_threshold = 0.5
+	rim_face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# === CARROCERIA ESCULPIDA CONTÍNUA (LOFTED HULL + VIDROS CONFORMAIS 100% ENCAIXADOS!) ===
-	# Cada estação: [z, y_bot, y_belt, y_top, hw_bot, hw_belt, hw_top]
 	var stations: Array = []
-	var glass_quads: Array = [] # [p0, p1, p2, p3, inset_u, inset_v, add_b_pillar]
+	var glass_quads: Array = []
 
 	match style:
 		VehicleStyle.PICKUP_RED:
-			# Hatchback vermelho 3 portas idêntico ao de tg7l36.jpg!
 			stations = [
 				[-2.04, 0.28, 0.56, 0.60, 0.78, 0.80, 0.72],
 				[-1.92, 0.26, 0.72, 0.75, 0.84, 0.86, 0.79],
@@ -318,15 +369,13 @@ func _build_vehicle() -> void:
 				[ 1.88, 0.26, 0.88, 0.92, 0.84, 0.85, 0.80],
 				[ 2.04, 0.28, 0.74, 0.78, 0.79, 0.81, 0.74],
 			]
-			# Para-brisa dianteiro (estação 2 -> 3, topo), vidro traseiro hatch (4 -> 5, topo), laterais (2->3->4->5)
 			glass_quads = [
 				[_st_pt(stations[2], "lt"), _st_pt(stations[2], "rt"), _st_pt(stations[3], "rt"), _st_pt(stations[3], "lt"), 0.08, 0.07],
 				[_st_pt(stations[4], "lt"), _st_pt(stations[4], "rt"), _st_pt(stations[5], "rt"), _st_pt(stations[5], "lt"), 0.09, 0.08],
 			]
 			_add_side_window_strip(stations, 2, 3, 4, 5, 0.42, glass_mat, rubber_mat)
 
-		VehicleStyle.SEDAN_BLUE, VehicleStyle.POLICE_CRUISER:
-			# Sedan clássico 3 volumes (capô inclinado + cabine + porta-malas reto)
+		VehicleStyle.SEDAN_BLUE, VehicleStyle.POLICE_CRUISER, VehicleStyle.SEDAN_BURGUNDY:
 			stations = [
 				[-2.22, 0.28, 0.56, 0.60, 0.80, 0.83, 0.76],
 				[-2.10, 0.26, 0.74, 0.78, 0.86, 0.89, 0.83],
@@ -342,6 +391,100 @@ func _build_vehicle() -> void:
 				[_st_pt(stations[4], "lt"), _st_pt(stations[4], "rt"), _st_pt(stations[5], "rt"), _st_pt(stations[5], "lt"), 0.09, 0.08],
 			]
 			_add_side_window_strip(stations, 2, 3, 4, 5, 0.26, glass_mat, rubber_mat)
+
+		VehicleStyle.MUSCLE_GOLD:
+			# Muscle car fastback anos 70 (1973 Falcon XB / Cossette — EXATO 89zxyi.png!):
+			# Capô longo, teto fastback dourado-bronze maciço com coluna C larga, vidro lateral único e fenda traseira estreita!
+			stations = [
+				[-2.32, 0.24, 0.56, 0.60, 0.86, 0.89, 0.82],
+				[-2.18, 0.22, 0.75, 0.78, 0.90, 0.94, 0.88],
+				[-0.56, 0.22, 0.85, 0.88, 0.91, 0.94, 0.90],
+				[ 0.12, 0.22, 0.87, 1.31, 0.91, 0.94, 0.72],
+				[ 1.08, 0.22, 0.87, 1.29, 0.91, 0.94, 0.72],
+				[ 2.08, 0.22, 0.87, 0.92, 0.89, 0.92, 0.84],
+				[ 2.34, 0.24, 0.74, 0.78, 0.85, 0.88, 0.80],
+			]
+			glass_quads = [
+				[_st_pt(stations[2], "lt"), _st_pt(stations[2], "rt"), _st_pt(stations[3], "rt"), _st_pt(stations[3], "lt"), 0.08, 0.07],
+				# Fenda traseira estreita recessada estilo fastback anos 70 (NÃO tampa gigante de vidro!)
+				[_st_pt(stations[4], "lt"), _st_pt(stations[4], "rt"), _st_pt(stations[5], "rt"), _st_pt(stations[5], "lt"), 0.24, 0.34],
+			]
+			# Vidro lateral único trapezoidal esportivo (EXATO 89zxyi.png — sem triângulo estranho atrás!)
+			for sx_m in [-1.0, 1.0]:
+				var xb_f: float = sx_m * float(stations[2][5])
+				var xt_f: float = sx_m * float(stations[3][6])
+				var yb_m: float = float(stations[3][2]) + 0.04
+				var yt_m: float = float(stations[3][3]) - 0.065
+				var p_b0 := Vector3(xb_f, yb_m, -0.40)
+				var p_t0 := Vector3(xt_f, yt_m, 0.16)
+				var p_t1 := Vector3(xt_f, yt_m, 0.94)
+				var p_b1 := Vector3(xb_f, yb_m, 0.74)
+				if sx_m > 0.0:
+					_add_flush_glass_quad(p_b1, p_t1, p_t0, p_b0, glass_mat, rubber_mat, 0.02, 0.02)
+				else:
+					_add_flush_glass_quad(p_b0, p_t0, p_t1, p_b1, glass_mat, rubber_mat, 0.02, 0.02)
+			for sx_sc in [-0.33, 0.33]:
+				_add_part("HoodScoop", _body_tilt, Vector3(sx_sc, 0.86, -1.34), Vector3(0.28, 0.065, 0.66), paint_mat)
+				_add_part("HoodScoopIntake", _body_tilt, Vector3(sx_sc, 0.865, -1.67), Vector3(0.22, 0.045, 0.04), trim_mat)
+				_add_part("SideFenderVent", _body_tilt, Vector3(signf(sx_sc) * 0.935, 0.64, 0.96), Vector3(0.03, 0.14, 0.24), trim_mat)
+				# Tampa redonda cinza de combustível no para-lama traseiro superior (EXATO 89zxyi.png!)
+				var fc := CylinderMesh.new()
+				fc.top_radius = 0.095
+				fc.bottom_radius = 0.095
+				fc.height = 0.03
+				fc.radial_segments = 14
+				var fci := MeshInstance3D.new()
+				fci.mesh = fc
+				fci.position = Vector3(signf(sx_sc) * 0.83, 0.89, 1.56)
+				fci.rotation_degrees.z = signf(sx_sc) * -46.0
+				fci.material_override = PBRMaterials.make_solid(Color(0.36, 0.36, 0.34), 0.48, 0.40)
+				_body_tilt.add_child(fci)
+			_add_part("CowlVent", _body_tilt, Vector3(0.0, 0.885, -0.66), Vector3(1.18, 0.02, 0.11), trim_mat)
+			_add_part("RearSpoilerLip", _body_tilt, Vector3(0.0, 0.90, 2.16), Vector3(1.58, 0.055, 0.14), trim_mat)
+
+		VehicleStyle.SUV_WHITE, VehicleStyle.SUV_TAN:
+			# SUV 4x4 clássico quadrado dos anos 90 com teto reto até a coluna D + 3 janelas laterais (EXATO ndfhdb.jpg!)
+			stations = [
+				[-2.14, 0.32, 0.72, 0.76, 0.80, 0.83, 0.78],
+				[-2.02, 0.30, 0.88, 0.91, 0.83, 0.86, 0.82],
+				[-0.86, 0.30, 0.92, 0.96, 0.84, 0.86, 0.83],
+				[-0.38, 0.30, 0.94, 1.62, 0.84, 0.86, 0.74],
+				[ 1.98, 0.30, 0.94, 1.62, 0.84, 0.86, 0.74],
+				[ 2.12, 0.32, 0.92, 1.54, 0.82, 0.84, 0.73],
+			]
+			glass_quads = [
+				[_st_pt(stations[2], "lt"), _st_pt(stations[2], "rt"), _st_pt(stations[3], "rt"), _st_pt(stations[3], "lt"), 0.08, 0.07],
+				[_st_pt(stations[4], "lt"), _st_pt(stations[4], "rt"), _st_pt(stations[5], "rt"), _st_pt(stations[5], "lt"), 0.08, 0.08],
+			]
+			# 3 janelas laterais retangulares nítidas (porta dianteira, porta traseira, porta-malas!)
+			for sx_s in [-1.0, 1.0]:
+				var xb_s: float = sx_s * float(stations[3][5])
+				var xt_s: float = sx_s * float(stations[3][6])
+				var yb_s: float = float(stations[3][2]) + 0.04
+				var yt_s: float = float(stations[3][3]) - 0.07
+				var panes := [
+					[-0.74, -0.32, 0.28, 0.28],
+					[ 0.38,  0.38, 1.06, 1.06],
+					[ 1.16,  1.16, 1.88, 1.88],
+				]
+				for pn in panes:
+					var q0 := Vector3(xb_s, yb_s, pn[0])
+					var q1 := Vector3(xt_s, yt_s, pn[1])
+					var q2 := Vector3(xt_s, yt_s, pn[2])
+					var q3 := Vector3(xb_s, yb_s, pn[3])
+					if sx_s > 0.0:
+						_add_flush_glass_quad(q3, q2, q1, q0, glass_mat, rubber_mat, 0.02, 0.02)
+					else:
+						_add_flush_glass_quad(q0, q1, q2, q3, glass_mat, rubber_mat, 0.02, 0.02)
+			if style == VehicleStyle.SUV_WHITE:
+				for rx in [-0.48, 0.48]:
+					_add_part("RoofRail", _body_tilt, Vector3(rx, 1.65, 0.96), Vector3(0.04, 0.04, 1.48), trim_mat)
+				for rz in [0.36, 0.96, 1.56]:
+					_add_part("RoofBar", _body_tilt, Vector3(0.0, 1.66, rz), Vector3(1.00, 0.035, 0.04), trim_mat)
+				_add_part("Sunroof", _body_tilt, Vector3(0.0, 1.63, -0.02), Vector3(0.76, 0.02, 0.42), glass_mat)
+			else:
+				var cream_m := PBRMaterials.make_solid(Color(0.86, 0.84, 0.74), 0.48)
+				_add_part("TanSideStripe", _body_tilt, Vector3(0.0, 0.68, 0.02), Vector3(1.75, 0.14, 3.85), cream_m)
 
 		VehicleStyle.DELIVERY_VAN:
 			# Van comercial Franklin Valuline (frente curta inclinada + teto alto limpo)
@@ -369,44 +512,60 @@ func _build_vehicle() -> void:
 				else:
 					_add_flush_glass_quad(b0, t0, t1, b1, glass_mat, rubber_mat, 0.04, 0.05)
 
-	# Constrói malha única contínua da carroceria!
+	# Constrói malha única contínua SUAVE (12 pontos curvados + smooth normals — ZERO origami chapado!)
 	var hull := MeshInstance3D.new()
 	hull.name = "SculptedHull"
 	hull.mesh = _build_lofted_hull(stations)
 	hull.material_override = paint_mat
 	_body_tilt.add_child(hull)
 
-	# Adiciona para-brisa e vidro traseiro perfeitamente colados ao plano inclinado
-	for gq in glass_quads:
-		_add_flush_glass_quad(gq[0], gq[1], gq[2], gq[3], glass_mat, rubber_mat, gq[4], gq[5])
+	# Para-brisa trincado no Muscle Car (EXATO 89zxyi.png!) e vidro fumê suave nos demais — 100% conformais à curvatura do teto!
+	var cracked_glass_mat := StandardMaterial3D.new()
+	cracked_glass_mat.albedo_texture = PBRMaterials.load_tex("car_glass_cracked.png")
+	cracked_glass_mat.roughness = 0.14
+	cracked_glass_mat.metallic = 0.26
+	cracked_glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for gq_idx in range(glass_quads.size()):
+		var gq: Array = glass_quads[gq_idx]
+		var use_gmat: Material = cracked_glass_mat if (style == VehicleStyle.MUSCLE_GOLD and gq_idx == 0) else glass_mat
+		_add_curved_glass_quad(gq[0], gq[1], gq[2], gq[3], use_gmat, rubber_mat, gq[4], gq[5], 0.056)
 
 	# === DETALHES AUTOMOTIVOS (PARA-CHOQUES, FRISO LATERAL, GRADE, RETROVISORES, PLACAS) ===
 	var z_front: float = stations[0][0]
 	var z_rear: float = stations[stations.size() - 1][0]
 	var hw_side: float = stations[2][5]
 
-	# Para-choques dianteiro e traseiro pretos foscos integrados + friso lateral contínuo (tg7l36!)
-	_add_part("BumperFront", _body_tilt, Vector3(0.0, 0.34, z_front - 0.04), Vector3(body_w - 0.02, 0.18, 0.14), trim_mat)
-	_add_part("BumperRear", _body_tilt, Vector3(0.0, 0.36, z_rear + 0.04), Vector3(body_w - 0.02, 0.18, 0.14), trim_mat)
-	_add_part("SideRubStrip", _body_tilt, Vector3(0.0, 0.50, 0.0), Vector3(hw_side * 2.0 + 0.03, 0.075, body_len - 0.42), trim_mat)
-	_add_part("LowerSkirt", _body_tilt, Vector3(0.0, 0.29, 0.0), Vector3(hw_side * 2.0 + 0.01, 0.08, body_len - 0.36), trim_mat)
+	# Para-choques dianteiro e traseiro + friso lateral + maçanetas cromadas (fino escuro no Muscle Car como 89zxyi.png!)
+	var bumper_mat := trim_mat
+	var bumper_h := 0.10 if style == VehicleStyle.MUSCLE_GOLD else 0.14
+	var bumper_w := hw_side * 2.0
+	_add_part("BumperFront", _body_tilt, Vector3(0.0, 0.34, z_front - 0.03), Vector3(bumper_w, bumper_h, 0.10), bumper_mat)
+	_add_part("BumperRear", _body_tilt, Vector3(0.0, 0.36, z_rear + 0.03), Vector3(bumper_w, bumper_h, 0.10), bumper_mat)
+	_add_part("SideRubStrip", _body_tilt, Vector3(0.0, 0.50, 0.0), Vector3(hw_side * 2.0 + 0.025, 0.055, body_len - 0.50), trim_mat)
+	_add_part("LowerSkirt", _body_tilt, Vector3(0.0, 0.28, 0.0), Vector3(hw_side * 2.0 + 0.01, 0.07, body_len - 0.40), trim_mat)
+	for sx_h in [-1.0, 1.0]:
+		_add_part("DoorHandle", _body_tilt, Vector3(sx_h * (hw_side + 0.018), 0.78, 0.34), Vector3(0.03, 0.045, 0.16), chrome_mat)
 
-	# Grade dianteira com friso cromado + piscas âmbar + placa (tg7l36!)
-	_add_part("Grille", _body_tilt, Vector3(0.0, 0.58, z_front - 0.005), Vector3(body_w * 0.48, 0.16, 0.05), trim_mat)
-	_add_part("GrilleChrome", _body_tilt, Vector3(0.0, 0.58, z_front - 0.025), Vector3(body_w * 0.46, 0.03, 0.02), chrome_mat)
-	_add_part("TurnSigL", _body_tilt, Vector3(-body_w * 0.39, 0.45, z_front - 0.05), Vector3(0.16, 0.07, 0.05), amber_mat)
-	_add_part("TurnSigR", _body_tilt, Vector3(body_w * 0.39, 0.45, z_front - 0.05), Vector3(0.16, 0.07, 0.05), amber_mat)
-	_add_part("LicensePlateF", _body_tilt, Vector3(0.0, 0.34, z_front - 0.115), Vector3(0.32, 0.12, 0.02), plate_mat)
-	_add_part("LicensePlateR", _body_tilt, Vector3(0.0, 0.50, z_rear + 0.03), Vector3(0.32, 0.12, 0.02), plate_mat)
+	# Grade dianteira escura completa + friso cromado + piscas âmbar + placa (sem placa branca exagerada no Muscle!)
+	var grille_w := bumper_w * (0.90 if style == VehicleStyle.MUSCLE_GOLD else 0.56)
+	_add_part("Grille", _body_tilt, Vector3(0.0, 0.56, z_front - 0.01), Vector3(grille_w, 0.17, 0.05), trim_mat)
+	_add_part("GrilleChrome", _body_tilt, Vector3(0.0, 0.56, z_front - 0.035), Vector3(grille_w * 0.92, 0.025, 0.02), chrome_mat)
+	_add_part("TurnSigL", _body_tilt, Vector3(-bumper_w * 0.40, 0.44, z_front - 0.04), Vector3(0.14, 0.055, 0.04), amber_mat)
+	_add_part("TurnSigR", _body_tilt, Vector3(bumper_w * 0.40, 0.44, z_front - 0.04), Vector3(0.14, 0.055, 0.04), amber_mat)
+	if style != VehicleStyle.MUSCLE_GOLD:
+		_add_part("LicensePlateF", _body_tilt, Vector3(0.0, 0.34, z_front - 0.09), Vector3(0.28, 0.10, 0.02), plate_mat)
+	_add_part("LicensePlateR", _body_tilt, Vector3(0.0, 0.50, z_rear + 0.03), Vector3(0.28, 0.10, 0.02), plate_mat)
 
-	# Retrovisores laterais discretos
-	_add_part("MirrorL", _body_tilt, Vector3(-hw_side - 0.08, 0.90, mirror_z), Vector3(0.15, 0.09, 0.09), trim_mat)
-	_add_part("MirrorR", _body_tilt, Vector3(hw_side + 0.08, 0.90, mirror_z), Vector3(0.15, 0.09, 0.09), trim_mat)
+	# Retrovisores laterais (pintados na cor da carroceria nos sedans/muscle!)
+	var mir_mat: Material = paint_mat if (style == VehicleStyle.MUSCLE_GOLD or style == VehicleStyle.SEDAN_BURGUNDY) else trim_mat
+	_add_part("MirrorL", _body_tilt, Vector3(-hw_side - 0.08, 0.89, mirror_z), Vector3(0.14, 0.08, 0.08), mir_mat)
+	_add_part("MirrorR", _body_tilt, Vector3(hw_side + 0.08, 0.89, mirror_z), Vector3(0.14, 0.08, 0.08), mir_mat)
 
-	# Extras por modelo (faixa + giroflex da polícia, listras da van)
+	# Extras por modelo (faixa + estrela + giroflex da polícia, listras da van)
 	if style == VehicleStyle.POLICE_CRUISER:
-		var stripe_mat := PBRMaterials.make_solid(Color(0.13, 0.24, 0.54), 0.45)
-		_add_part("PoliceStripe", _body_tilt, Vector3(0.0, 0.64, 0.0), Vector3(hw_side * 2.0 + 0.025, 0.11, body_len - 0.40), stripe_mat)
+		var stripe_mat := PBRMaterials.make_solid(Color(0.10, 0.12, 0.16), 0.48)
+		_add_part("PoliceStripe", _body_tilt, Vector3(0.0, 0.64, 0.0), Vector3(hw_side * 2.0 + 0.025, 0.10, body_len - 0.40), stripe_mat)
+		_add_part("PoliceHoodBadge", _body_tilt, Vector3(0.0, 0.84, -1.48), Vector3(0.32, 0.02, 0.32), stripe_mat)
 		_add_part("LightbarBase", _body_tilt, Vector3(0.0, 1.42, 0.20), Vector3(0.92, 0.06, 0.20), trim_mat)
 		var red_m := PBRMaterials.make_solid(Color(0.90, 0.14, 0.12), 0.22)
 		red_m.emission_enabled = true
@@ -434,48 +593,64 @@ func _build_vehicle() -> void:
 		_add_part("VanStripeB", _body_tilt, Vector3(0.0, 0.74, 0.12), Vector3(hw_side * 2.0 + 0.02, 0.11, body_len - 0.72), band_b)
 		_add_part("VanStripeR", _body_tilt, Vector3(0.0, 0.62, 0.12), Vector3(hw_side * 2.0 + 0.02, 0.06, body_len - 0.72), band_r)
 
-	# Faróis dianteiros (malha + SpotLight3D real) + Lanternas traseiras
+	# Faróis dianteiros (faróis redondos duplos no Muscle Car como 89zxyi.png!) + Lanternas traseiras
 	for hx in [-body_w * 0.34, body_w * 0.34]:
-		var hmat := PBRMaterials.make_solid(Color(0.95, 0.94, 0.84), 0.20)
+		var hmat := PBRMaterials.make_solid(Color(0.90, 0.90, 0.82), 0.18)
 		hmat.emission = Color(1.0, 0.95, 0.76)
 		hmat.emission_energy_multiplier = 2.4
-		var hm := _add_part("Headlight", _body_tilt, Vector3(hx, 0.58, z_front - 0.01), Vector3(0.26, 0.14, 0.05), hmat)
-		_headlight_meshes.append(hm)
+		if style == VehicleStyle.MUSCLE_GOLD:
+			for sub_dx in [-0.09, 0.09]:
+				var hl_cyl := CylinderMesh.new()
+				hl_cyl.top_radius = 0.065
+				hl_cyl.bottom_radius = 0.065
+				hl_cyl.height = 0.05
+				hl_cyl.radial_segments = 12
+				var hm_c := MeshInstance3D.new()
+				hm_c.mesh = hl_cyl
+				hm_c.position = Vector3(hx + sub_dx, 0.56, z_front - 0.025)
+				hm_c.rotation_degrees.x = 90.0
+				hm_c.material_override = hmat
+				_body_tilt.add_child(hm_c)
+				_headlight_meshes.append(hm_c)
+		else:
+			var hm := _add_part("Headlight", _body_tilt, Vector3(hx, 0.56, z_front - 0.015), Vector3(0.24, 0.13, 0.05), hmat)
+			_headlight_meshes.append(hm)
 
 		var spot := SpotLight3D.new()
 		spot.position = Vector3(hx, 0.62, z_front - 0.12)
 		spot.rotation_degrees.x = -9.0
 		spot.light_color = Color(1.0, 0.95, 0.78)
-		spot.light_energy = 4.6
+		spot.light_energy = 5.2
 		spot.spot_range = 24.0
-		spot.spot_angle = 36.0
-		spot.spot_attenuation = 0.85
+		spot.spot_angle = 38.0
+		spot.spot_attenuation = 0.80
 		spot.visible = headlights_on
 		_body_tilt.add_child(spot)
 		_headlight_spots.append(spot)
 
-		var tmat := PBRMaterials.make_solid(Color(0.68, 0.11, 0.10), 0.24)
+		var tmat := PBRMaterials.make_solid(Color(0.62, 0.10, 0.09), 0.24)
 		tmat.emission = Color(1.0, 0.14, 0.10)
-		var tm := _add_part("Taillight", _body_tilt, Vector3(hx, 0.62, z_rear + 0.01), Vector3(0.28, 0.13, 0.05), tmat)
+		var tm := _add_part("Taillight", _body_tilt, Vector3(hx, 0.62, z_rear + 0.015), Vector3(0.28, 0.13, 0.05), tmat)
 		_taillight_meshes.append(tm)
 
-	# 4 Rodas encaixadas rente à caixa de roda (com calota branca estilo anos 80 de tg7l36!)
-	var wheel_x := hw_side - 0.03
+	# 4 Rodas encaixadas rente à caixa de roda com aros metálicos raiados texturizados (EXATO 89zxyi.png & blljb9.jpg!)
+	var wheel_x := hw_side - 0.04
 	for wspec in [
 		[Vector3(-wheel_x, 0.32, wheel_z_front), true],
 		[Vector3(wheel_x, 0.32, wheel_z_front), true],
 		[Vector3(-wheel_x, 0.32, wheel_z_rear), false],
 		[Vector3(wheel_x, 0.32, wheel_z_rear), false],
 	]:
-		# Caixa de roda escura sutil atrás do pneu
+		var side_sign := signf(wspec[0].x)
+		# Caixa de roda escura funda
 		var arch := CylinderMesh.new()
-		arch.top_radius = 0.38
-		arch.bottom_radius = 0.38
-		arch.height = 0.18
-		arch.radial_segments = 14
+		arch.top_radius = 0.39
+		arch.bottom_radius = 0.39
+		arch.height = 0.20
+		arch.radial_segments = 16
 		var arch_i := MeshInstance3D.new()
 		arch_i.mesh = arch
-		arch_i.position = wspec[0] + Vector3(-signf(wspec[0].x) * 0.06, 0.02, 0.0)
+		arch_i.position = wspec[0] + Vector3(-side_sign * 0.06, 0.03, 0.0)
 		arch_i.rotation_degrees.z = 90.0
 		arch_i.material_override = rubber_mat
 		_body_tilt.add_child(arch_i)
@@ -493,35 +668,23 @@ func _build_vehicle() -> void:
 		var tire := CylinderMesh.new()
 		tire.top_radius = 0.32
 		tire.bottom_radius = 0.32
-		tire.height = 0.22
-		tire.radial_segments = 16
+		tire.height = 0.23
+		tire.radial_segments = 18
 		var ti := MeshInstance3D.new()
 		ti.mesh = tire
 		ti.rotation_degrees.z = 90.0
 		ti.material_override = tire_mat
 		spin.add_child(ti)
 
-		var rim := CylinderMesh.new()
-		rim.top_radius = 0.19
-		rim.bottom_radius = 0.19
-		rim.height = 0.235
-		rim.radial_segments = 14
-		var ri := MeshInstance3D.new()
-		ri.mesh = rim
-		ri.rotation_degrees.z = 90.0
-		ri.material_override = rim_mat
-		spin.add_child(ri)
-
-		var hub := CylinderMesh.new()
-		hub.top_radius = 0.065
-		hub.bottom_radius = 0.065
-		hub.height = 0.245
-		hub.radial_segments = 10
-		var hi := MeshInstance3D.new()
-		hi.mesh = hub
-		hi.rotation_degrees.z = 90.0
-		hi.material_override = hub_mat
-		spin.add_child(hi)
+		# Face metálica raiada do aro (wheel_rim.png — ZERO disco branco chapado!)
+		var face_quad := QuadMesh.new()
+		face_quad.size = Vector2(0.46, 0.46)
+		var fqi := MeshInstance3D.new()
+		fqi.mesh = face_quad
+		fqi.position = Vector3(side_sign * 0.118, 0.0, 0.0)
+		fqi.rotation_degrees.y = 90.0 if side_sign > 0.0 else -90.0
+		fqi.material_override = rim_face_mat
+		spin.add_child(fqi)
 
 
 func _st_pt(st_row: Array, key: String) -> Vector3:
@@ -542,28 +705,64 @@ func _st_pt(st_row: Array, key: String) -> Vector3:
 	return Vector3.ZERO
 
 
+func _station_ring_12(st_row: Array) -> Array[Vector3]:
+	# Perfil automotivo curvado de 12 pontos (laterais levemente abauladas, ombros arredondados e teto/capô com leve coroamento!)
+	var z: float = st_row[0]
+	var yb: float = st_row[1]
+	var ym: float = st_row[2]
+	var yt: float = st_row[3]
+	var hwb: float = st_row[4]
+	var hwm: float = st_row[5]
+	var hwt: float = st_row[6]
+	var h_span := yt - ym
+	var crown := minf(0.055, h_span * 0.14 + 0.028)
+	var mid_low_y := lerpf(yb, ym, 0.52)
+	var mid_low_w := lerpf(hwb, hwm, 0.62) + 0.018
+	var sh_y := lerpf(ym, yt, 0.24)
+	var sh_w := lerpf(hwm, hwt, 0.18)
+	var top_in_w := hwt * 0.60
+	var top_mid_y := yt + crown
+	return [
+		Vector3(-hwb, yb, z),                 # 0: base esq
+		Vector3(-mid_low_w, mid_low_y, z),    # 1: lateral baixa esq (abaulada)
+		Vector3(-hwm, ym, z),                 # 2: linha de cintura esq
+		Vector3(-sh_w, sh_y, z),              # 3: ombro/coluna esq
+		Vector3(-hwt, yt, z),                 # 4: quina teto esq
+		Vector3(-top_in_w, top_mid_y, z),     # 5: coroa teto esq
+		Vector3(top_in_w, top_mid_y, z),      # 6: coroa teto dir
+		Vector3(hwt, yt, z),                  # 7: quina teto dir
+		Vector3(sh_w, sh_y, z),               # 8: ombro/coluna dir
+		Vector3(hwm, ym, z),                  # 9: linha de cintura dir
+		Vector3(mid_low_w, mid_low_y, z),     # 10: lateral baixa dir (abaulada)
+		Vector3(hwb, yb, z),                  # 11: base dir
+	]
+
+
 func _build_lofted_hull(stations: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var keys := ["lb", "lm", "lt", "rt", "rm", "rb"]
-	# V = 0 no teto (pintura limpa), V = 0.55 na linha de cintura, V = 1.0 na saia inferior (sujeira de estrada!)
-	var v_ring := [1.0, 0.52, 0.04, 0.04, 0.52, 1.0]
+	# V = 0 no topo do teto/capô, V = 0.52 na linha de cintura, V = 1.0 na saia inferior!
+	var v_ring := [1.0, 0.78, 0.52, 0.34, 0.14, 0.02, 0.02, 0.14, 0.34, 0.52, 0.78, 1.0]
 	var n_st := stations.size()
+	var rings: Array = []
+	for s in stations:
+		rings.append(_station_ring_12(s))
 
+	# Corpo principal com smooth group 0 + indexação para normais suaves automotivas (ZERO faceta plana de papel!)
+	st.set_smooth_group(0)
 	for i in range(n_st - 1):
-		var a: Array = stations[i]
-		var b: Array = stations[i + 1]
+		var ra: Array[Vector3] = rings[i]
+		var rb: Array[Vector3] = rings[i + 1]
 		var ua := float(i) / float(n_st - 1)
 		var ub := float(i + 1) / float(n_st - 1)
-		for k in range(6):
-			var kn := (k + 1) % 6
-			var p0 := _st_pt(a, keys[k])
-			var p1 := _st_pt(a, keys[kn])
-			var p2 := _st_pt(b, keys[kn])
-			var p3 := _st_pt(b, keys[k])
+		for k in range(12):
+			var kn := (k + 1) % 12
+			var p0: Vector3 = ra[k]
+			var p1: Vector3 = ra[kn]
+			var p2: Vector3 = rb[kn]
+			var p3: Vector3 = rb[k]
 			var v0: float = v_ring[k]
 			var v1: float = v_ring[kn]
-			# CW garantido olhando de fora!
 			st.set_uv(Vector2(ua, v0)); st.add_vertex(p0)
 			st.set_uv(Vector2(ua, v1)); st.add_vertex(p1)
 			st.set_uv(Vector2(ub, v1)); st.add_vertex(p2)
@@ -571,23 +770,29 @@ func _build_lofted_hull(stations: Array) -> ArrayMesh:
 			st.set_uv(Vector2(ub, v1)); st.add_vertex(p2)
 			st.set_uv(Vector2(ub, v0)); st.add_vertex(p3)
 
-	# Tampa dianteira (-Z) e traseira (+Z)
+	# Tampa dianteira (-Z) com smooth group separado (aresta frontal nítida!)
+	st.set_smooth_group(1)
+	var r_first: Array[Vector3] = rings[0]
 	var first_s: Array = stations[0]
 	var cf := Vector3(0.0, (first_s[1] + first_s[3]) * 0.5, first_s[0])
-	for k in range(6):
-		var kn := (k + 1) % 6
-		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(cf)
-		st.set_uv(Vector2(0.5, v_ring[kn])); st.add_vertex(_st_pt(first_s, keys[kn]))
-		st.set_uv(Vector2(0.5, v_ring[k])); st.add_vertex(_st_pt(first_s, keys[k]))
+	for k in range(12):
+		var kn := (k + 1) % 12
+		st.set_uv(Vector2(0.02, 0.55)); st.add_vertex(cf)
+		st.set_uv(Vector2(0.02, v_ring[kn])); st.add_vertex(r_first[kn])
+		st.set_uv(Vector2(0.02, v_ring[k])); st.add_vertex(r_first[k])
 
+	# Tampa traseira (+Z) com smooth group separado
+	st.set_smooth_group(2)
+	var r_last: Array[Vector3] = rings[n_st - 1]
 	var last_s: Array = stations[n_st - 1]
 	var cr := Vector3(0.0, (last_s[1] + last_s[3]) * 0.5, last_s[0])
-	for k in range(6):
-		var kn := (k + 1) % 6
-		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(cr)
-		st.set_uv(Vector2(0.5, v_ring[k])); st.add_vertex(_st_pt(last_s, keys[k]))
-		st.set_uv(Vector2(0.5, v_ring[kn])); st.add_vertex(_st_pt(last_s, keys[kn]))
+	for k in range(12):
+		var kn := (k + 1) % 12
+		st.set_uv(Vector2(0.98, 0.55)); st.add_vertex(cr)
+		st.set_uv(Vector2(0.98, v_ring[k])); st.add_vertex(r_last[k])
+		st.set_uv(Vector2(0.98, v_ring[kn])); st.add_vertex(r_last[kn])
 
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
@@ -629,14 +834,56 @@ func _add_side_window_strip(stations: Array, idx_f_bot: int, idx_f_top: int, idx
 			_add_flush_glass_quad(r_b0, r_t0, r_t1, r_b1, glass_mat, frame_mat, 0.02, 0.02)
 
 
+func _add_curved_glass_quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, glass_mat: Material, frame_mat: Material, inset_u: float, inset_v: float, crown_h: float) -> void:
+	# Gera para-brisa / vidro traseiro levemente curvado em 3 faixas que acompanha a coroa do casco de 12 pontos (ZERO vidro afundado!)
+	var nrm := (p2 - p0).cross(p1 - p0).normalized()
+	if nrm.length_squared() < 0.001:
+		return
+	var frame_pts := _inset_quad(p0, p1, p2, p3, inset_u * 0.65, inset_v * 0.65, nrm * 0.015)
+	var glass_pts := _inset_quad(p0, p1, p2, p3, inset_u + 0.024, inset_v + 0.024, nrm * 0.024)
+	_emit_curved_glass_mesh("WinRubberCurved", frame_pts, frame_mat, crown_h)
+	_emit_curved_glass_mesh("WinGlassCurved", glass_pts, glass_mat, crown_h)
+
+
+func _emit_curved_glass_mesh(mname: String, pts: Array[Vector3], mat: Material, crown_h: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var us := [0.0, 0.22, 0.78, 1.0]
+	var lifts := [0.0, crown_h, crown_h, 0.0]
+	var bot: Array[Vector3] = []
+	var top: Array[Vector3] = []
+	for i in range(4):
+		var u: float = us[i]
+		var ly: float = lifts[i]
+		bot.append(pts[0].lerp(pts[1], u) + Vector3(0.0, ly, 0.0))
+		top.append(pts[3].lerp(pts[2], u) + Vector3(0.0, ly, 0.0))
+	for i in range(3):
+		var ua: float = us[i]
+		var ub: float = us[i + 1]
+		st.set_uv(Vector2(ua, 1.0)); st.add_vertex(bot[i])
+		st.set_uv(Vector2(ub, 1.0)); st.add_vertex(bot[i + 1])
+		st.set_uv(Vector2(ub, 0.0)); st.add_vertex(top[i + 1])
+		st.set_uv(Vector2(ua, 1.0)); st.add_vertex(bot[i])
+		st.set_uv(Vector2(ub, 0.0)); st.add_vertex(top[i + 1])
+		st.set_uv(Vector2(ua, 0.0)); st.add_vertex(top[i])
+	st.index()
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = mname
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	_body_tilt.add_child(mi)
+
+
 func _add_flush_glass_quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, glass_mat: Material, frame_mat: Material, inset_u: float, inset_v: float) -> void:
 	# Calcula a normal externa do plano (CW: -(p1-p0)x(p2-p0)) e gera moldura preta + vidro 100% colado!
 	var nrm := (p2 - p0).cross(p1 - p0).normalized()
 	if nrm.length_squared() < 0.001:
 		return
 
-	var frame_pts := _inset_quad(p0, p1, p2, p3, inset_u * 0.72, inset_v * 0.72, nrm * 0.011)
-	var glass_pts := _inset_quad(p0, p1, p2, p3, inset_u + 0.028, inset_v + 0.028, nrm * 0.018)
+	var frame_pts := _inset_quad(p0, p1, p2, p3, inset_u * 0.72, inset_v * 0.72, nrm * 0.018)
+	var glass_pts := _inset_quad(p0, p1, p2, p3, inset_u + 0.028, inset_v + 0.028, nrm * 0.026)
 
 	_emit_quad_mesh("WinRubber", frame_pts, frame_mat)
 	_emit_quad_mesh("WinGlass", glass_pts, glass_mat)

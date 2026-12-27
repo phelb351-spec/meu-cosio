@@ -35,6 +35,7 @@ var flashlight_on: bool = false
 var _facing_dir: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _last_state_label: String = ""
 var _using_touch_ui: bool = false
+var _personal_aura: OmniLight3D
 
 
 func _ready() -> void:
@@ -45,7 +46,20 @@ func _ready() -> void:
 		aim_indicator.visible = false
 	if is_instance_valid(flashlight_spot):
 		flashlight_spot.visible = flashlight_on
+	_personal_aura = OmniLight3D.new()
+	_personal_aura.name = "PersonalAura"
+	_personal_aura.position = Vector3(0.0, 1.38, 0.0)
+	_personal_aura.light_color = Color(0.76, 0.84, 0.94)
+	_personal_aura.light_energy = 0.0
+	_personal_aura.omni_range = 2.8
+	_personal_aura.omni_attenuation = 1.55
+	add_child(_personal_aura)
 	_update_model_rotation(1.0)
+
+
+func set_dark_aura(enabled: bool) -> void:
+	if is_instance_valid(_personal_aura):
+		_personal_aura.light_energy = 0.42 if enabled else 0.0
 
 
 func set_camera_rig(cam: ZomboidCamera) -> void:

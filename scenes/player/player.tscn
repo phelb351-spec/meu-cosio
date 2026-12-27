@@ -35,13 +35,13 @@ shape = SubResource("CapsuleShape3D_player")
 script = ExtResource("2_model")
 
 [node name="FlashlightSpot" type="SpotLight3D" parent="CharacterModel"]
-transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, -0.22, 1.18, -0.26)
+transform = Transform3D(1, 0, 0, 0, 0.978148, 0.207912, 0, -0.207912, 0.978148, -0.18, 1.18, -0.52)
 visible = false
-light_color = Color(1, 0.96, 0.84, 1)
-light_energy = 4.5
-spot_range = 19.0
-spot_attenuation = 0.85
-spot_angle = 34.0
+light_color = Color(1, 0.95, 0.80, 1)
+light_energy = 6.8
+spot_range = 24.0
+spot_attenuation = 0.70
+spot_angle = 40.0
 
 [node name="Animator" type="Node" parent="."]
 script = ExtResource("3_anim")

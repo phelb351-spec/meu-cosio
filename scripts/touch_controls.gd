@@ -77,7 +77,7 @@ signal flashlight_toggled
 
 var _joy_touch_id: int = -1
 var _joy_active_mouse: bool = false
-var _joy_max_radius: float = 54.0
+var _joy_max_radius: float = 40.0
 var _toast_timer: float = 0.0
 
 
@@ -120,6 +120,31 @@ func _ready() -> void:
 	context_btn.visible = false
 	set_driving_mode(false)
 	_reset_knob()
+	_mount_minimap()
+
+
+var _minimap: ZomboidMinimap = null
+
+
+func _mount_minimap() -> void:
+	# Minimapa pergaminho estilo Project Zomboid (89zxyi.png) compacto no canto direito acima dos botões!
+	_minimap = ZomboidMinimap.new()
+	_minimap.name = "PZMinimap"
+	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap.anchor_left = 1.0
+	_minimap.anchor_top = 1.0
+	_minimap.anchor_right = 1.0
+	_minimap.anchor_bottom = 1.0
+	_minimap.offset_left = -126.0
+	_minimap.offset_top = -258.0
+	_minimap.offset_right = -10.0
+	_minimap.offset_bottom = -142.0
+	$HUDRoot.add_child(_minimap)
+
+
+func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:
+	if is_instance_valid(_minimap):
+		_minimap.update_radar(p_pos, p_dir, v_pos, z_pos)
 
 
 func _process(delta: float) -> void:
@@ -162,37 +187,36 @@ func update_survival_ui(stats: SurvivalStats) -> void:
 	watch_time_label.text = stats.get_clock_text()
 	watch_meta_label.text = "DIA %d • %.1f°C" % [stats.day_count, stats.temperature_c]
 
-	btn_hb_bandage.text = "Bandagem (%d)" % int(stats.inventory.get("bandage", 0))
-	btn_hb_food.text = "Comida (%d)" % int(stats.inventory.get("food", 0))
+	btn_hb_bandage.text = "Band (%d)" % int(stats.inventory.get("bandage", 0))
+	btn_hb_food.text = "Com (%d)" % int(stats.inventory.get("food", 0))
 	btn_hb_water.text = "Água (%d)" % int(stats.inventory.get("water", 0))
-	btn_hb_fuel.text = "Gasol. (%d)" % int(stats.inventory.get("fuel", 0))
+	btn_hb_fuel.text = "Gas (%d)" % int(stats.inventory.get("fuel", 0))
 
-	# Reconstruir coluna de Moodles estilo Project Zomboid (Foto 4!)
 	for child in moodles_box.get_children():
 		child.queue_free()
 
 	for m in stats.get_active_moodles():
 		var badge := PanelContainer.new()
-		badge.custom_minimum_size = Vector2(44, 44)
+		badge.custom_minimum_size = Vector2(32, 32)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = m["color"]
-		sb.border_width_left = 2
-		sb.border_width_top = 2
-		sb.border_width_right = 2
-		sb.border_width_bottom = 2
-		sb.border_color = Color(0.92, 0.92, 0.88, 0.9)
-		sb.corner_radius_top_left = 22
-		sb.corner_radius_top_right = 22
-		sb.corner_radius_bottom_right = 22
-		sb.corner_radius_bottom_left = 22
+		sb.border_width_left = 1
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+		sb.border_color = Color(0.92, 0.92, 0.88, 0.85)
+		sb.corner_radius_top_left = 16
+		sb.corner_radius_top_right = 16
+		sb.corner_radius_bottom_right = 16
+		sb.corner_radius_bottom_left = 16
 		badge.add_theme_stylebox_override("panel", sb)
 
 		var lbl := Label.new()
 		lbl.text = m["icon"]
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_font_size_override("font_size", 11)
 		badge.add_child(lbl)
 		moodles_box.add_child(badge)
 
@@ -213,8 +237,12 @@ func set_weapon_label(name_text: String) -> void:
 
 
 func set_weather_label(is_rainy: bool) -> void:
+	set_weather_text("Noite" if is_rainy else "Dia")
+
+
+func set_weather_text(label_txt: String) -> void:
 	if is_instance_valid(weather_btn):
-		weather_btn.text = "Noite" if is_rainy else "Dia"
+		weather_btn.text = label_txt
 
 
 func set_flashlight_label(is_on: bool) -> void:

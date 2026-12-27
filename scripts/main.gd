@@ -9,16 +9,26 @@ extends Node3D
 @onready var survival_stats: SurvivalStats = $SurvivalStats
 @onready var vision_rect: ColorRect = $VisionLayer/VisionRect
 
-var _is_rainy_dusk: bool = false
+enum WeatherMode {
+	MORNING_OVERCAST,
+	GOLDEN_DUSK,
+	RAINY_NIGHT_FOG,
+	BLACKOUT_NIGHT,
+}
+
+var _weather_mode: int = WeatherMode.MORNING_OVERCAST
 var _active_vehicle: ZomboidVehicle = null
 var _nearby_vehicle: ZomboidVehicle = null
 var _nearby_loot: Dictionary = {}
 var _nearby_door: Dictionary = {}
+var _near_light_switch: bool = false
+var _near_generator: bool = false
 
 var _mobile_joy: Vector2 = Vector2.ZERO
 var _mobile_gas: bool = false
 var _mobile_brake: bool = false
 var _sprint_noise_timer: float = 0.0
+var _gen_noise_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -65,9 +75,9 @@ func _ready() -> void:
 	touch_controls.weather_toggle_requested.connect(_on_weather_toggle)
 	touch_controls.flashlight_toggled.connect(_on_flashlight_toggled)
 
-	_apply_weather_preset(false)
+	set_weather_mode(WeatherMode.MORNING_OVERCAST)
 	_on_stats_changed()
-	touch_controls.show_toast("Dia 1 — Casa Inicial. Saqueie o armário ou explore a rua!")
+	touch_controls.show_toast("Dia 1 — Casa Inicial. Saqueie a cozinha, use [E] nas portas/luzes ou explore!")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -95,11 +105,28 @@ func _physics_process(delta: float) -> void:
 	var focus_pos := _active_vehicle.global_position if _active_vehicle != null else player.global_position
 	world_builder.update_dynamic_effects(focus_pos, delta)
 
+	# Gerador portátil ligado faz barulho e atrai zumbis (igual ao Project Zomboid!)
+	if world_builder.generator_running:
+		_gen_noise_timer += delta
+		if _gen_noise_timer >= 2.2:
+			_gen_noise_timer = 0.0
+			_broadcast_noise(world_builder.generator_pos, 18.0)
+
 	var nearby_z := 0
+	var z_positions: Array[Vector3] = []
 	for z in world_builder.zombies:
 		if is_instance_valid(z) and z.ai_state != ZomboidZombie.AIState.DEAD:
+			z_positions.append(z.global_position)
 			if z.global_position.distance_to(focus_pos) < 8.5:
 				nearby_z += 1
+
+	var v_positions: Array[Vector3] = []
+	for c in world_builder.vehicles:
+		if is_instance_valid(c):
+			v_positions.append(c.global_position)
+
+	var look_dir := _active_vehicle.get_forward_dir() if _active_vehicle != null else player._facing_dir
+	touch_controls.update_minimap(focus_pos, look_dir, v_positions, z_positions)
 
 	survival_stats.update_stats(
 		delta,
@@ -154,6 +181,8 @@ func _update_proximity_interactions() -> void:
 	_nearby_vehicle = null
 	_nearby_loot = {}
 	_nearby_door = {}
+	_near_light_switch = false
+	_near_generator = false
 
 	var best_car_d := 3.1
 	for car in world_builder.vehicles:
@@ -168,6 +197,12 @@ func _update_proximity_interactions() -> void:
 		touch_controls.set_context_prompt("[E] ENTRAR: %s" % _nearby_vehicle.get_display_name())
 		return
 
+	if player.global_position.distance_to(world_builder.generator_pos) < 2.2:
+		_near_generator = true
+		var gverb := "DESLIGAR" if world_builder.generator_running else "LIGAR"
+		touch_controls.set_context_prompt("[E] %s: Gerador Portátil" % gverb)
+		return
+
 	var best_loot_d := 2.4
 	for crate in world_builder.loot_crates:
 		if crate["looted"]:
@@ -179,6 +214,12 @@ func _update_proximity_interactions() -> void:
 
 	if not _nearby_loot.is_empty():
 		touch_controls.set_context_prompt("[E] SAQUEAR: %s" % _nearby_loot["label"])
+		return
+
+	if player.global_position.distance_to(world_builder.light_switch_pos) < 1.9:
+		_near_light_switch = true
+		var lverb := "APAGAR" if world_builder.house_switch_on else "ACENDER"
+		touch_controls.set_context_prompt("[E] %s LUZ DA CASA" % lverb)
 		return
 
 	for door in world_builder.interactive_doors:
@@ -198,10 +239,21 @@ func _handle_interact() -> void:
 	if _nearby_vehicle != null:
 		_enter_vehicle(_nearby_vehicle)
 		return
+	if _near_generator:
+		var running := world_builder.toggle_generator()
+		touch_controls.show_toast("Gerador LIGADO! Energia da casa restaurada (faz barulho!)" if running else "Gerador desligado")
+		return
 	if not _nearby_loot.is_empty() and not _nearby_loot["looted"]:
 		_nearby_loot["looted"] = true
 		survival_stats.add_loot(_nearby_loot["item"], _nearby_loot["qty"], _nearby_loot["item_name"])
 		touch_controls.set_context_prompt("")
+		return
+	if _near_light_switch:
+		var sw := world_builder.toggle_house_light_switch()
+		if not world_builder.grid_power_on and not world_builder.generator_running:
+			touch_controls.show_toast("Clique seco... Sem energia elétrica! (Ligue o Gerador lá fora)")
+		else:
+			touch_controls.show_toast("Luzes da casa acesas" if sw else "Luzes da casa apagadas")
 		return
 	if not _nearby_door.is_empty():
 		var opened := world_builder.toggle_door(_nearby_door)
@@ -309,11 +361,51 @@ func _update_vision_cone(world_pos: Vector3) -> void:
 		f_dir = Vector2(0.7, 0.7).normalized()
 
 	var has_beam := (_active_vehicle != null and _active_vehicle.headlights_on) or (_active_vehicle == null and player.flashlight_on)
+	var inside_lit := (
+		_active_vehicle == null
+		and world_builder.is_player_inside_house(world_pos)
+		and (world_builder.grid_power_on or world_builder.generator_running)
+		and world_builder.house_switch_on
+	)
+
+	var v_str := 0.20
+	var v_dist := 0.80
+	var hear_r := 0.16
+	var mist_d := 0.0
+	var flash_b := 0.0
+
+	match _weather_mode:
+		WeatherMode.MORNING_OVERCAST:
+			v_str = 0.20
+			v_dist = 0.82
+			mist_d = 0.0
+		WeatherMode.GOLDEN_DUSK:
+			v_str = 0.24 if not inside_lit else 0.44
+			v_dist = 0.88
+			hear_r = 0.22 if inside_lit else 0.18
+			mist_d = 0.02
+		WeatherMode.RAINY_NIGHT_FOG:
+			v_str = 0.90 if inside_lit else (0.58 if has_beam else 0.68)
+			v_dist = 0.96 if has_beam else (0.53 if inside_lit else 0.68)
+			hear_r = 0.34 if inside_lit else 0.14
+			mist_d = 0.20 if not inside_lit else 0.01
+			flash_b = 0.95 if has_beam else 0.0
+		WeatherMode.BLACKOUT_NIGHT:
+			# APAGÃO TOTAL ("SEM LUZ"): breu quase absoluto fora do alcance imediato ou do facho da lanterna!
+			v_str = 0.78 if inside_lit else 0.88
+			v_dist = 0.56 if inside_lit else (0.62 if has_beam else 0.30)
+			hear_r = 0.26 if inside_lit else 0.16
+			mist_d = 0.05
+			flash_b = 1.0 if has_beam else 0.0
+
 	mat.set_shader_parameter("player_uv", p_uv)
 	mat.set_shader_parameter("facing_dir", f_dir)
 	mat.set_shader_parameter("aspect", vp_size.x / vp_size.y)
-	mat.set_shader_parameter("vision_strength", (0.64 if not has_beam else 0.44) if _is_rainy_dusk else 0.22)
-	mat.set_shader_parameter("view_distance", 1.05 if has_beam else 0.74)
+	mat.set_shader_parameter("vision_strength", v_str)
+	mat.set_shader_parameter("view_distance", v_dist)
+	mat.set_shader_parameter("hearing_radius", hear_r)
+	mat.set_shader_parameter("mist_density", mist_d)
+	mat.set_shader_parameter("flashlight_boost", flash_b)
 
 
 func _on_flashlight_toggled() -> void:
@@ -344,37 +436,85 @@ func _on_weapon_cycle() -> void:
 
 
 func _on_weather_toggle() -> void:
-	_is_rainy_dusk = not _is_rainy_dusk
-	_apply_weather_preset(_is_rainy_dusk)
+	var next_mode := (_weather_mode + 1) % 4
+	set_weather_mode(next_mode)
 
 
-func _apply_weather_preset(rainy_dusk: bool) -> void:
+func set_weather_mode(mode: int) -> void:
+	_weather_mode = mode
 	var env := world_env.environment
-	if rainy_dusk:
-		# Noite chuvosa azul-profundo estilo Foto ksjf5s & 7c9y7g (destaca postes, lanterna, neon e fogueira!)
-		sun_light.light_color = Color(0.36, 0.46, 0.72)
-		sun_light.light_energy = 0.20
-		sun_light.shadow_opacity = 0.14
-		if env:
-			env.background_color = Color(0.03, 0.04, 0.08)
-			env.ambient_light_color = Color(0.16, 0.21, 0.34)
-			env.ambient_light_energy = 0.42
-			env.adjustment_saturation = 0.86
-			env.adjustment_contrast = 1.06
-	else:
-		# Iluminação diurna nublada autêntica de Project Zomboid (calibrada em tg7l36 e ic7sy0!)
-		sun_light.light_color = Color(0.96, 0.92, 0.84)
-		sun_light.light_energy = 0.56
-		sun_light.shadow_opacity = 0.22
-		if env:
-			env.background_color = Color(0.16, 0.19, 0.15)
-			env.ambient_light_color = Color(0.74, 0.75, 0.69)
-			env.ambient_light_energy = 0.65
-			env.adjustment_saturation = 0.92
-			env.adjustment_contrast = 1.06
+	match mode:
+		WeatherMode.MORNING_OVERCAST:
+			# 09:30 / 14:40 Dia Nublado Limpo (EXATO 89zxyi.png!)
+			survival_stats.game_minutes = 14.0 * 60.0 + 40.0
+			survival_stats.temperature_c = 25.8
+			sun_light.light_color = Color(0.96, 0.95, 0.92)
+			sun_light.light_energy = 0.50
+			sun_light.shadow_opacity = 0.24
+			if env:
+				env.background_color = Color(0.18, 0.20, 0.17)
+				env.ambient_light_color = Color(0.74, 0.74, 0.71)
+				env.ambient_light_energy = 0.56
+				env.adjustment_saturation = 0.92
+				env.adjustment_contrast = 1.06
+			world_builder.apply_atmosphere_lighting(false, false, true)
+			touch_controls.set_weather_text("Dia")
+			touch_controls.show_toast("Clima: Dia Nublado (14:40)")
 
-	world_builder.set_rain_enabled(rainy_dusk)
-	touch_controls.set_weather_label(rainy_dusk)
+		WeatherMode.GOLDEN_DUSK:
+			# 18:00 Fim de Tarde Natural Dessaturado de Kentucky (EXATO ndfhdb.jpg — ZERO filtro laranja artificial!)
+			survival_stats.game_minutes = 18.0 * 60.0
+			survival_stats.temperature_c = 26.1
+			sun_light.light_color = Color(0.90, 0.87, 0.80)
+			sun_light.light_energy = 0.56
+			sun_light.shadow_opacity = 0.26
+			if env:
+				env.background_color = Color(0.14, 0.16, 0.12)
+				env.ambient_light_color = Color(0.66, 0.65, 0.58)
+				env.ambient_light_energy = 0.64
+				env.adjustment_saturation = 0.90
+				env.adjustment_contrast = 1.04
+			world_builder.apply_atmosphere_lighting(false, true, true)
+			touch_controls.set_weather_text("18:00")
+			touch_controls.show_toast("Clima: Fim de Tarde (18:00)")
+
+		WeatherMode.RAINY_NIGHT_FOG:
+			# 22:15 Noite Chuvosa Escura (fora no breu, dentro luz quente — EXATO jqahrr.jpg!)
+			survival_stats.game_minutes = 22.0 * 60.0 + 15.0
+			survival_stats.temperature_c = 14.8
+			sun_light.light_color = Color(0.24, 0.30, 0.48)
+			sun_light.light_energy = 0.08
+			sun_light.shadow_opacity = 0.10
+			if env:
+				env.background_color = Color(0.012, 0.015, 0.025)
+				env.ambient_light_color = Color(0.08, 0.11, 0.18)
+				env.ambient_light_energy = 0.18
+				env.adjustment_saturation = 0.88
+				env.adjustment_contrast = 1.08
+			world_builder.apply_atmosphere_lighting(true, true, true)
+			touch_controls.set_weather_text("Chuva")
+			touch_controls.show_toast("Clima: Noite Chuvosa (22:15)")
+
+		WeatherMode.BLACKOUT_NIGHT:
+			# 23:45 APAGÃO / SEM LUZ (Rede elétrica morta! Só Lanterna, Faróis, Fogueira ou Gerador!)
+			survival_stats.game_minutes = 23.0 * 60.0 + 45.0
+			survival_stats.temperature_c = 11.2
+			sun_light.light_color = Color(0.14, 0.18, 0.28)
+			sun_light.light_energy = 0.05
+			sun_light.shadow_opacity = 0.08
+			if env:
+				env.background_color = Color(0.008, 0.010, 0.016)
+				env.ambient_light_color = Color(0.07, 0.09, 0.14)
+				env.ambient_light_energy = 0.15
+				env.adjustment_saturation = 0.80
+				env.adjustment_contrast = 1.10
+			world_builder.apply_atmosphere_lighting(true, true, false)
+			touch_controls.set_weather_text("Apagão")
+			touch_controls.show_toast("APAGÃO! A energia da cidade caiu — use a Lanterna (T) ou ligue o Gerador!")
+
+	if is_instance_valid(player):
+		player.set_dark_aura(mode == WeatherMode.RAINY_NIGHT_FOG or mode == WeatherMode.BLACKOUT_NIGHT)
+	_on_stats_changed()
 
 
 func _on_player_attack_performed(

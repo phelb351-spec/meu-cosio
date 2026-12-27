@@ -390,12 +390,23 @@ func _pose_aim_idle(p: Dictionary) -> void:
 	p["shin_r"] = Vector3(-0.26, 0.0, 0.0)
 	p["foot_r"] = Vector3(0.32, 0.0, 0.0)
 
-	# Arma erguida pronta para golpear + guarda esquerda
+	# Arma erguida pronta para golpear / mirar (postura tática 2 mãos na pistola — EXATO 89zxyi.png!)
 	if model.weapon_type == ZomboidCharacterModel.WeaponType.UNARMED:
 		p["shoulder_l"] = Vector3(0.85, -0.20, -0.22)
 		p["forearm_l"] = Vector3(1.15, 0.0, 0.0)
 		p["shoulder_r"] = Vector3(0.75, 0.25, 0.22)
 		p["forearm_r"] = Vector3(1.25, 0.0, 0.0)
+	elif model.weapon_type == ZomboidCharacterModel.WeaponType.PISTOL_SUPPRESSED:
+		p["pelvis_rot"] = Vector3(-0.02, -0.06, 0.0)
+		p["chest_rot"] = Vector3(-0.04 + breath * 0.01, -0.06, 0.0)
+		p["head_rot"] = Vector3(0.06, 0.08, 0.0)
+		# Ambos os braços convergindo para o centro (empunhadura tática de 2 mãos estilo 89zxyi.png!)
+		p["shoulder_l"] = Vector3(1.32, -0.22, -0.26)
+		p["forearm_l"] = Vector3(0.24, 0.0, 0.0)
+		p["shoulder_r"] = Vector3(1.36 + breath * 0.012, 0.16, 0.20)
+		p["forearm_r"] = Vector3(0.18, 0.0, 0.0)
+		# Cancela a rotação X do braço (+1.54 rad) para o silenciador apontar 100% HORIZONTAL para frente (-Z)!
+		p["weapon_rot"] = Vector3(-1.54, -0.14, 0.0)
 	else:
 		p["shoulder_l"] = Vector3(0.68, -0.35, -0.18)
 		p["forearm_l"] = Vector3(0.95, 0.0, 0.0)
