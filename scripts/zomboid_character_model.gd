@@ -215,32 +215,49 @@ func _rebuild_character() -> void:
 
 func _build_outerwear(parent_chest: Node3D) -> void:
 	if outfit == OutfitPreset.FARMER:
-		# Macacão jeans (peitoral + alças sobre a camiseta)
-		var bib := BoxMesh.new()
-		bib.size = Vector3(0.20, 0.22, 0.04)
-		_add_mesh("OverallsBib", parent_chest, bib, Vector3(0.0, 0.08, -0.115), _materials["outerwear"])
+		# Macacão jeans ajustado ao torso (Foto 2)
+		_add_mesh(
+			"OverallsBib",
+			parent_chest,
+			_create_tapered_limb(0.168, 0.155, 0.21, 0.72, 8, false),
+			Vector3(0.0, 0.05, -0.008),
+			_materials["outerwear"]
+		)
 		var strap_mesh := BoxMesh.new()
-		strap_mesh.size = Vector3(0.042, 0.25, 0.22)
-		_add_mesh("StrapL", parent_chest, strap_mesh, Vector3(-0.085, 0.13, 0.0), _materials["outerwear"])
-		_add_mesh("StrapR", parent_chest, strap_mesh, Vector3(0.085, 0.13, 0.0), _materials["outerwear"])
+		strap_mesh.size = Vector3(0.044, 0.24, 0.23)
+		_add_mesh("StrapL", parent_chest, strap_mesh, Vector3(-0.088, 0.135, 0.0), _materials["outerwear"])
+		_add_mesh("StrapR", parent_chest, strap_mesh, Vector3(0.088, 0.135, 0.0), _materials["outerwear"])
 		return
 
-	# Jaqueta aberta (Survivor) ou Colete refletivo (Construction)
-	var jacket_back := BoxMesh.new()
-	jacket_back.size = Vector3(0.32, 0.34, 0.075)
-	_add_mesh("JacketBack", parent_chest, jacket_back, Vector3(0.0, 0.06, 0.095), _materials["outerwear"])
-
-	var side_panel := BoxMesh.new()
-	side_panel.size = Vector3(0.115, 0.34, 0.21)
-	_add_mesh("JacketLeft", parent_chest, side_panel, Vector3(-0.125, 0.06, -0.005), _materials["outerwear"])
-	_add_mesh("JacketRight", parent_chest, side_panel, Vector3(0.125, 0.06, -0.005), _materials["outerwear"])
+	# Jaqueta aberta ou colete refletivo contornado ao formato anatômico do torso
+	_add_mesh(
+		"JacketShell",
+		parent_chest,
+		_create_tapered_limb(0.172, 0.194, 0.29, 0.70, 8, false),
+		Vector3(0.0, 0.095, 0.012),
+		_materials["outerwear"]
+	)
+	# Abertura frontal deixando a camisa xadrez aparecer no peito
+	var chest_v := BoxMesh.new()
+	chest_v.size = Vector3(0.115, 0.28, 0.045)
+	_add_mesh("ShirtFrontReveal", parent_chest, chest_v, Vector3(0.0, 0.10, -0.118), _materials["shirt"])
 
 	if outfit == OutfitPreset.CONSTRUCTION:
-		# Faixas refletivas prateadas horizontais no colete (igual Foto 1!)
-		var stripe := BoxMesh.new()
-		stripe.size = Vector3(0.37, 0.036, 0.255)
-		_add_mesh("ReflectiveStripeLow", parent_chest, stripe, Vector3(0.0, 0.0, 0.005), _materials["reflective"])
-		_add_mesh("ReflectiveStripeHigh", parent_chest, stripe, Vector3(0.0, 0.10, 0.005), _materials["reflective"])
+		# Faixas refletivas prateadas contornando o colete (Foto 1!)
+		_add_mesh(
+			"ReflectiveStripeLow",
+			parent_chest,
+			_create_tapered_limb(0.180, 0.182, 0.036, 0.72, 8, false),
+			Vector3(0.0, 0.02, 0.012),
+			_materials["reflective"]
+		)
+		_add_mesh(
+			"ReflectiveStripeHigh",
+			parent_chest,
+			_create_tapered_limb(0.188, 0.190, 0.036, 0.72, 8, false),
+			Vector3(0.0, 0.115, 0.012),
+			_materials["reflective"]
+		)
 
 
 func _build_backpack(parent_bp: Node3D) -> void:
@@ -633,44 +650,39 @@ func _create_tapered_limb(
 func _build_materials() -> Dictionary:
 	var mats: Dictionary = {}
 
-	var shirt_tex: ImageTexture
-	var outerwear_color: Color
-	var pants_color := Color(0.20, 0.29, 0.43)
 	var hat_color: Color
-
 	match outfit:
 		OutfitPreset.SURVIVOR:
-			shirt_tex = _make_plaid_texture(Color(0.52, 0.16, 0.14), Color(0.18, 0.11, 0.10), Color(0.76, 0.62, 0.42))
-			outerwear_color = Color(0.24, 0.29, 0.23) # Jaqueta verde-oliva desbotada
+			mats["shirt"] = PBRMaterials.make_pbr("fabric_flannel_red", Vector3(2.2, 2.2, 2.2), 0.9, 0.0)
+			mats["outerwear"] = PBRMaterials.make_pbr("fabric_canvas", Vector3(2.0, 2.0, 2.0), 1.0, 0.0, Color(0.92, 0.96, 0.88))
+			mats["pants"] = PBRMaterials.make_pbr("fabric_denim", Vector3(2.0, 2.2, 2.0), 1.0, 0.0)
 			hat_color = Color(0.16, 0.20, 0.24)
 		OutfitPreset.CONSTRUCTION:
-			shirt_tex = _make_plaid_texture(Color(0.18, 0.36, 0.18), Color(0.10, 0.16, 0.10), Color(0.52, 0.58, 0.36))
-			outerwear_color = Color(0.86, 0.80, 0.14) # Colete amarelo vibrante (Foto 1)
-			hat_color = Color(0.92, 0.72, 0.12)       # Capacete amarelo (Foto 1)
+			mats["shirt"] = PBRMaterials.make_pbr("fabric_flannel_green", Vector3(2.2, 2.2, 2.2), 0.9, 0.0)
+			mats["outerwear"] = PBRMaterials.make_pbr("fabric_canvas", Vector3(2.0, 2.0, 2.0), 0.8, 0.0, Color(2.45, 2.22, 0.45))
+			mats["pants"] = PBRMaterials.make_pbr("fabric_denim", Vector3(2.0, 2.2, 2.0), 1.0, 0.0)
+			hat_color = Color(0.92, 0.72, 0.12)
 		OutfitPreset.FARMER:
-			shirt_tex = _make_fabric_texture(Color(0.78, 0.77, 0.72), 0.05)
-			outerwear_color = Color(0.22, 0.33, 0.50) # Macacão jeans
-			pants_color = Color(0.22, 0.33, 0.50)
-			hat_color = Color(0.14, 0.35, 0.68)       # Boné azul (Foto 2)
+			mats["shirt"] = PBRMaterials.make_pbr("fabric_canvas", Vector3(2.0, 2.0, 2.0), 0.7, 0.0, Color(2.2, 2.15, 2.05))
+			mats["outerwear"] = PBRMaterials.make_pbr("fabric_denim", Vector3(2.0, 2.2, 2.0), 1.0, 0.0, Color(1.05, 1.08, 1.12))
+			mats["pants"] = mats["outerwear"]
+			hat_color = Color(0.14, 0.35, 0.68)
 
-	mats["shirt"] = _make_matte_material(Color.WHITE, shirt_tex, 0.90)
-	mats["outerwear"] = _make_matte_material(Color.WHITE, _make_fabric_texture(outerwear_color, 0.06), 0.88)
-	mats["pants"] = _make_matte_material(Color.WHITE, _make_fabric_texture(pants_color, 0.08), 0.92)
-	mats["skin"] = _make_matte_material(Color(0.85, 0.67, 0.54), null, 0.82)
-	mats["hair"] = _make_matte_material(Color(0.20, 0.14, 0.09), null, 0.90)
-	mats["hat"] = _make_matte_material(hat_color, null, 0.65 if outfit == OutfitPreset.CONSTRUCTION else 0.88)
-	mats["boots"] = _make_matte_material(Color(0.26, 0.17, 0.11), null, 0.80)
-	mats["leather"] = _make_matte_material(Color(0.20, 0.13, 0.09), null, 0.76)
-	mats["dark_detail"] = _make_matte_material(Color(0.11, 0.11, 0.12), null, 0.85)
-	mats["metal"] = _make_matte_material(Color(0.76, 0.72, 0.54), null, 0.38, 0.65)
-	mats["dark_metal"] = _make_matte_material(Color(0.25, 0.27, 0.30), null, 0.45, 0.60)
-	mats["reflective"] = _make_matte_material(Color(0.85, 0.88, 0.90), null, 0.30, 0.25)
-	mats["backpack"] = _make_matte_material(Color.WHITE, _make_fabric_texture(Color(0.26, 0.32, 0.22), 0.08), 0.92)
-	mats["backpack_trim"] = _make_matte_material(Color(0.19, 0.23, 0.16), null, 0.92)
-	mats["bedroll"] = _make_matte_material(Color(0.56, 0.48, 0.34), null, 0.94)
-	mats["wood"] = _make_matte_material(Color.WHITE, _make_fabric_texture(Color(0.68, 0.51, 0.31), 0.07), 0.76)
-	mats["crowbar"] = _make_matte_material(Color(0.19, 0.34, 0.52), null, 0.42, 0.55)
-	mats["sledge_handle"] = _make_matte_material(Color(0.62, 0.20, 0.15), null, 0.74)
+	mats["skin"] = PBRMaterials.make_solid(Color(0.84, 0.66, 0.53), 0.78)
+	mats["hair"] = PBRMaterials.make_solid(Color(0.20, 0.14, 0.09), 0.88)
+	mats["hat"] = PBRMaterials.make_solid(hat_color, 0.55 if outfit == OutfitPreset.CONSTRUCTION else 0.86)
+	mats["boots"] = PBRMaterials.make_solid(Color(0.25, 0.16, 0.10), 0.76)
+	mats["leather"] = PBRMaterials.make_solid(Color(0.19, 0.12, 0.08), 0.72)
+	mats["dark_detail"] = PBRMaterials.make_solid(Color(0.10, 0.10, 0.11), 0.82)
+	mats["metal"] = PBRMaterials.make_solid(Color(0.76, 0.72, 0.54), 0.36, 0.65)
+	mats["dark_metal"] = PBRMaterials.make_solid(Color(0.24, 0.26, 0.29), 0.42, 0.60)
+	mats["reflective"] = PBRMaterials.make_solid(Color(0.88, 0.90, 0.92), 0.28, 0.30)
+	mats["backpack"] = PBRMaterials.make_pbr("fabric_canvas", Vector3(1.8, 1.8, 1.8), 1.1, 0.0, Color(0.95, 1.02, 0.88))
+	mats["backpack_trim"] = PBRMaterials.make_solid(Color(0.18, 0.22, 0.15), 0.90)
+	mats["bedroll"] = PBRMaterials.make_pbr("fabric_canvas", Vector3(1.6, 1.6, 1.6), 0.9, 0.0, Color(1.65, 1.45, 1.10))
+	mats["wood"] = PBRMaterials.make_solid(Color(0.70, 0.52, 0.31), 0.66)
+	mats["crowbar"] = PBRMaterials.make_solid(Color(0.18, 0.34, 0.52), 0.38, 0.58)
+	mats["sledge_handle"] = PBRMaterials.make_solid(Color(0.60, 0.19, 0.14), 0.72)
 
 	var trail := StandardMaterial3D.new()
 	trail.albedo_color = Color(0.95, 0.96, 1.0, 0.0)

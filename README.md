@@ -1,71 +1,41 @@
-# Meu Cosio — Teste 3D Estilo Project Zomboid (Godot 4)
+# Meu Cosio — Project Zomboid 3D (Godot 4 • Mobile & Desktop)
 
-Protótipo/teste inicial 3D em **Godot 4** com **câmera isométrica ortográfica estilo Project Zomboid**, **modelo humanoide 3D articulado**, **sistema completo de animações procedurais**, **cenário de teste interativo com cutaway de cabana** e **controles virtuais na tela** (desktop + mobile).
+Protótipo/teste 3D em **Godot 4** fiel à estética, iluminação e mecânicas de **Project Zomboid (Build 41/42)**, com mapa de **96×96 metros**, **carros 3D dirigíveis**, **zumbis com IA**, **sobrevivência com moodles e saque**, **terreno com Vertex Displacement**, **instancing via `MultiMeshInstance3D`** e **UI/HUD estilo Zomboid otimizada para mobile**.
 
-## Destaques Implementados
+## Sistemas Implementados
 
-- **Câmera Isométrica Estilo Project Zomboid** ([zomboid_camera.tscn](scenes/camera/zomboid_camera.tscn), [zomboid_camera.gd](scripts/zomboid_camera.gd))
-  - Projeção ortogonal verdadeira (`PROJECTION_ORTHOGONAL`), ângulo dimétrico clássico (`Yaw 45°`, `Pitch -30°`).
-  - Zoom suave (scroll do mouse ou botões `-`/`+`) + modo **Câmera Perto** para inspecionar o modelo 3D e as animações de perto.
-  - *Look-ahead* suave na direção da mira durante o combate e tremor leve (*camera shake*) ao acertar golpes.
-- **Modelo 3D Articulado Estilo Zomboid** ([zomboid_character_model.gd](scripts/zomboid_character_model.gd))
-  - Esqueleto articulado completo (`Pelvis`, `Spine`, `Chest`, `Neck`, `Head`, `Backpack`, `Shoulder/Forearm/Hand L/R`, `WeaponSocket`, `Hip/Shin/Foot L/R`) com malhas low-poly chanfradas, sombra de contato no chão e texturas procedurais (flanela xadrez, jeans, lona, madeira).
-  - **3 presets de roupa** inspirados nas referências: *Sobrevivente*, *Obra (colete refletivo + capacete)* e *Fazenda (macacão jeans + boné)*.
-  - **4 armas/estados**: *Taco de Beisebol*, *Pé de Cabra*, *Marreta* e *Desarmado*.
-- **Animações Estilo Project Zomboid** ([zomboid_animator.gd](scripts/zomboid_animator.gd))
-  - Transições suaves entre: **Parado (Idle)** com respiração e olhar, **Andando**, **Correndo** com inclinação frontal, **Agachado / Furtivo (Sneak)**, **Postura de Combate / Mira** com *strafe* e recuo em 4 direções, **Ataque com Arma (Swing)** com rastro visual, **Empurrão (Shove)** com as duas mãos e **Sentado no chão (Sit)** com pernas cruzadas.
-- **Cenário de Teste 3D Interativo** ([main.tscn](scenes/main.tscn), [test_world_builder.gd](scripts/test_world_builder.gd), [test_dummy.gd](scripts/test_dummy.gd))
-  - Quintal de sobrevivente com cabana de madeira com **cutaway automático de teto e paredes frontais** ao entrar, mesa com abajur, caixa de ferramentas, horta, estrada, cercas, árvores, barris e **2 bonecos de treino interativos** que reagem com física de mola a golpes e empurrões.
-  - Alternância de clima entre **Dia Nublado** e **Noite Chuvosa** (com partículas de chuva e iluminação interna da cabana).
-- **Controles na Tela + HUD de Testes** ([touch_controls.tscn](scenes/ui/touch_controls.tscn), [touch_controls.gd](scripts/touch_controls.gd))
-  - Joystick analógico virtual (funciona com toque e mouse), botões de **Atacar**, **Empurrar**, **Mirar**, **Correr**, **Agachar** e **Sentar**, monitor de estado da animação e barra rápida para trocar câmera, roupa, arma e clima.
-
-## Estrutura do Projeto
-
-```text
-.
-├── project.godot
-├── icon.svg
-├── scenes/
-│   ├── main.tscn
-│   ├── camera/
-│   │   └── zomboid_camera.tscn
-│   ├── player/
-│   │   └── player.tscn
-│   └── ui/
-│       └── touch_controls.tscn
-├── scripts/
-│   ├── main.gd
-│   ├── player.gd
-│   ├── zomboid_camera.gd
-│   ├── zomboid_character_model.gd
-│   ├── zomboid_animator.gd
-│   ├── test_world_builder.gd
-│   ├── test_dummy.gd
-│   └── touch_controls.gd
-└── tests/
-    └── validate_project.py
-```
+- **Início Autêntico de Project Zomboid & Casa Inicial Mobiliada** ([main.gd](scripts/main.gd), [test_world_builder.gd](scripts/test_world_builder.gd))
+  - O jogador nasce **dentro da casa suburbana inicial** (com *cutaway* automático de telhado e paredes), completa com TV CRT ligada, sofá, estante, balcão de cozinha saqueável (`[E] SAQUEAR`), **porta frontal articulada interativa** (`[E] ABRIR/FECHAR`), jardim frontal com arbustos folhosos, carro vermelho estacionado na garagem e horta separada da estrada de cascalho.
+  - **Lanterna de Mão Real (`SpotLight3D`)** (`T` ou botão `Lanterna` na HUD) que ilumina o cone de visão na noite chuvosa azulada, ao lado de postes de rua, letreiro **neon `OPEN`**, faixa de pedestres e fogueira bruxuleante.
+- **Texturas Ricas PBR + Vertex Displacement + Instancing** ([generate_pbr_textures.py](tools/generate_pbr_textures.py), [zomboid_terrain.gdshader](shaders/zomboid_terrain.gdshader), [zomboid_vision_cone.gdshader](shaders/zomboid_vision_cone.gdshader))
+  - Texturas PBR 512px/256px de alta densidade (Albedo, Normal, Roughness e Parallax Heightmap) — nada de cores lisas: **grama com 16.000 lâminas pintadas**, *clapboard* branco com respingos de lama na base, cascalho salpicado com manchas, asfalto rachado com faixa amarela, calçada de concreto, tijolo vermelho envelhecido, pintura automotiva com desgaste e roupas ensanguentadas.
+  - Iluminação estilo Zomboid (dia difuso overcast + noite chuvosa azulada com névoa de guerra e cone de visão dinâmico), terreno 96×96m com *Vertex Displacement* e milhares de tufos/árvores via `MultiMeshInstance3D`.
+- **Carros 3D Esculpidos & Dirigíveis** ([zomboid_vehicle.gd](scripts/zomboid_vehicle.gd))
+  - 5 veículos jogáveis com **cabines inclinadas, capô afilado, frisos, retrovisores, placas e pintura PBR**: **Chevalier D6 (Pickup Vermelha na garagem e na rua)**, **Chevalier Nyala (Sedan Azul)**, **Viatura Polícia Knox (com giroflex)** e **Franklin Valuline (Van)**.
+  - Direção proporcional à velocidade, aceleração, ré, freio de mão, consumo de combustível, **faróis reais (`SpotLight3D`)**, **buzina** que atrai zumbis e atropelamento com física de impacto.
+- **Zumbis Orgânicos Articulados + Sobrevivência (Lógica Zomboid)** ([zomboid_zombie.gd](scripts/zomboid_zombie.gd), [survival_stats.gd](scripts/survival_stats.gd))
+  - **14 zumbis 3D orgânicos** (tronco, cabeça, olhos, cabelo, ombros, cotovelos, joelhos, mãos e sapatos afunilados com texturas de tecido rasgado/ensanguentado — zero blocos quadrados) com patrulha, detecção por visão/agachamento e som, queda ao empurrar (`Espaço`), dano crítico no chão e poça de sangue.
+  - Relógio digital (`09:30`), **Saúde**, **Stamina**, **Fome**, **Sede**, **Pânico**, **Moodles verticais** e **Hotbar utilizável** (Bandagem, Comida, Água, Galão de Gasolina).
+- **UI/HUD Estilo Project Zomboid Otimizada para Mobile** ([touch_controls.tscn](scenes/ui/touch_controls.tscn), [touch_controls.gd](scripts/touch_controls.gd))
+  - Sidebar esquerda compacta (HP, Stamina, Arma, Roupa, Câmera, Dia/Noite e **Lanterna**), Relógio LCD + Zoom + Moodles no topo direito, botão contextual (`ENTRAR NO CARRO` / `SAQUEAR` / `ABRIR PORTA`) e Hotbar / Painel do Carro na base.
 
 ## Controles
 
-| Ação | Teclado / Mouse | Na Tela (Touch/Mouse) |
+| Ação | Teclado / Mouse | Mobile (Na Tela) |
 | --- | --- | --- |
-| Mover | `W`, `A`, `S`, `D` ou Setas | Joystick analógico (canto inferior esquerdo) |
-| Correr | Segurar `Shift` | Botão `CORRER` |
-| Agachar (Furtivo) | `C` | Botão `AGACHAR` |
-| Mirar (Postura de Combate) | Segurar `Botão Direito` ou `Ctrl` | Botão `MIRAR` |
-| Atacar (Swing) | `Botão Esquerdo` ou `F` | Botão `ATACAR` |
-| Empurrar (Shove) | `Espaço` | Botão `EMPURRAR` |
-| Sentar no chão | `G` | Botão `SENTAR` |
-| Zoom da câmera | Scroll do mouse ou `+` / `-` | Botões `-`, `+` e `Câmera: Zomboid / Perto` |
+| Mover / Virar Carro | `W`, `A`, `S`, `D` ou Setas | Joystick analógico (canto inferior esquerdo) |
+| Entrar/Sair do Carro, Porta ou Saquear | `E` | Botão contextual `[E]` / `SAIR` |
+| Atacar / Empurrar (Freio de mão no carro) | `Botão Esq.` (`F`) / `Espaço` | Botões `ATACAR` / `EMPURRAR` |
+| Mirar / Correr / Agachar / Sentar | `Botão Dir.` / `Shift` / `C` / `G` | Botões `MIRAR`, `CORRER`, `AGACHAR`, `SENTAR` |
+| Lanterna de Mão (a pé) | `T` | Botão `Lanterna` (sidebar esquerda) |
+| Faróis / Buzina (no carro) | `L` / `H` | Botões `FAROL` / `BUZINA` |
+| Usar Bandagem / Comida / Água / Gasolina | Clique na Hotbar | Toque direto na Hotbar inferior |
+| Zoom | Scroll do mouse ou `+` / `-` | Botões `-` / `+` abaixo do relógio |
 
-## Como abrir e testar
+## Como abrir e validar
 
-1. Abra o **Godot 4** (4.3+).
-2. Clique em **Importar** e selecione `project.godot`.
-3. Pressione **F5** para executar o teste em `scenes/main.tscn`.
-4. Para rodar a validação estática de cenas, scripts e inputs via terminal:
+1. Abra no **Godot 4** (4.3+) importando `project.godot` e pressione **F5**.
+2. Validar integridade das cenas, scripts e inputs:
    ```bash
    python3 tests/validate_project.py
    ```

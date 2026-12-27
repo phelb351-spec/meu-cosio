@@ -447,14 +447,14 @@ func _pose_sit(p: Dictionary) -> void:
 	p["head_rot"] = Vector3(0.14, look, 0.0)
 	p["shadow_scale"] = 1.32
 
-	# Pernas cruzadas
-	p["hip_l"] = Vector3(1.36, 0.42, -0.45)
-	p["shin_l"] = Vector3(-1.72, -0.35, 0.0)
-	p["foot_l"] = Vector3(0.20, 0.0, 0.0)
+	# Pernas cruzadas recolhidas (igual à sobrevivente sentada no centro da Foto 1!)
+	p["hip_l"] = Vector3(1.26, 0.52, -0.24)
+	p["shin_l"] = Vector3(-1.82, -0.45, 0.0)
+	p["foot_l"] = Vector3(0.28, 0.0, 0.0)
 
-	p["hip_r"] = Vector3(1.30, -0.42, 0.45)
-	p["shin_r"] = Vector3(-1.66, 0.35, 0.0)
-	p["foot_r"] = Vector3(0.20, 0.0, 0.0)
+	p["hip_r"] = Vector3(1.22, -0.52, 0.24)
+	p["shin_r"] = Vector3(-1.76, 0.45, 0.0)
+	p["foot_r"] = Vector3(0.28, 0.0, 0.0)
 
 	# Mãos descansando no colo/joelhos
 	p["shoulder_l"] = Vector3(0.45, -0.20, -0.18)

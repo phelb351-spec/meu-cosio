@@ -4,19 +4,20 @@ extends Node3D
 @export var target_path: NodePath
 @export var follow_smoothness: float = 8.0
 @export var zoom_smoothness: float = 10.0
-@export var default_zoom: float = 9.5
-@export var closeup_zoom: float = 4.2
-@export var min_zoom: float = 3.6
-@export var max_zoom: float = 18.0
-@export var zoom_step: float = 1.2
-@export var aim_look_ahead_distance: float = 2.1
+@export var default_zoom: float = 11.2
+@export var closeup_zoom: float = 3.8
+@export var min_zoom: float = 3.2
+@export var max_zoom: float = 22.0
+@export var zoom_step: float = 1.4
+@export var aim_look_ahead_distance: float = 2.0
+@export var target_height_offset: float = 0.90
 
 @onready var yaw_pivot: Node3D = $YawPivot
 @onready var pitch_pivot: Node3D = $YawPivot/PitchPivot
 @onready var camera: Camera3D = $YawPivot/PitchPivot/Camera3D
 
 var follow_target: Node3D
-var target_zoom: float = 9.5
+var target_zoom: float = 11.2
 var is_closeup: bool = false
 
 var _look_ahead_offset: Vector3 = Vector3.ZERO
@@ -32,7 +33,7 @@ func _ready() -> void:
 	if target_path != NodePath():
 		follow_target = get_node_or_null(target_path) as Node3D
 	if is_instance_valid(follow_target):
-		global_position = follow_target.global_position
+		global_position = follow_target.global_position + Vector3(0.0, target_height_offset, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -44,7 +45,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(follow_target):
-		var desired_pos := follow_target.global_position + _look_ahead_offset
+		var zoom_scale := clampf(camera.size / default_zoom, 0.15, 1.3)
+		var eff_ahead := _look_ahead_offset * (0.12 if is_closeup else zoom_scale)
+		var desired_pos := follow_target.global_position + Vector3(0.0, target_height_offset, 0.0) + eff_ahead
 		var weight := 1.0 - exp(-follow_smoothness * delta)
 		global_position = global_position.lerp(desired_pos, weight)
 

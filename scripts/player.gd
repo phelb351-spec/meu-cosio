@@ -14,6 +14,7 @@ signal state_updated(state_label: String)
 @export var gravity: float = 20.0
 
 @onready var character_model: ZomboidCharacterModel = $CharacterModel
+@onready var flashlight_spot: SpotLight3D = $CharacterModel/FlashlightSpot
 @onready var animator: ZomboidAnimator = $Animator
 @onready var aim_indicator: Node3D = $AimIndicator
 
@@ -29,6 +30,7 @@ var is_crouching: bool = false
 var is_aiming: bool = false
 var is_sprinting: bool = false
 var is_sitting: bool = false
+var flashlight_on: bool = false
 
 var _facing_dir: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _last_state_label: String = ""
@@ -41,6 +43,8 @@ func _ready() -> void:
 	animator.shove_hit_frame.connect(_on_shove_hit_frame)
 	if is_instance_valid(aim_indicator):
 		aim_indicator.visible = false
+	if is_instance_valid(flashlight_spot):
+		flashlight_spot.visible = flashlight_on
 	_update_model_rotation(1.0)
 
 
@@ -83,6 +87,13 @@ func toggle_sit() -> bool:
 		is_aiming = false
 		virtual_aim = false
 	return is_sitting
+
+
+func toggle_flashlight() -> bool:
+	flashlight_on = not flashlight_on
+	if is_instance_valid(flashlight_spot):
+		flashlight_spot.visible = flashlight_on
+	return flashlight_on
 
 
 func set_virtual_aim(enabled: bool) -> void:

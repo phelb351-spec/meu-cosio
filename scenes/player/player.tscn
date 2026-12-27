@@ -24,7 +24,7 @@ size = Vector3(0.24, 0.24, 0.04)
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
-collision_mask = 1
+collision_mask = 5
 script = ExtResource("1_player")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -33,6 +33,15 @@ shape = SubResource("CapsuleShape3D_player")
 
 [node name="CharacterModel" type="Node3D" parent="."]
 script = ExtResource("2_model")
+
+[node name="FlashlightSpot" type="SpotLight3D" parent="CharacterModel"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, -0.22, 1.18, -0.26)
+visible = false
+light_color = Color(1, 0.96, 0.84, 1)
+light_energy = 4.5
+spot_range = 19.0
+spot_attenuation = 0.85
+spot_angle = 34.0
 
 [node name="Animator" type="Node" parent="."]
 script = ExtResource("3_anim")

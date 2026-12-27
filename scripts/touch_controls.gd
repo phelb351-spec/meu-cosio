@@ -7,38 +7,84 @@ signal aim_toggled(active: bool)
 signal sprint_toggled(active: bool)
 signal crouch_toggled(active: bool)
 signal sit_pressed
+signal interact_pressed
+signal hotbar_item_pressed(item_id: String)
+
+signal drive_gas_changed(pressed: bool)
+signal drive_brake_changed(pressed: bool)
+signal drive_headlights_pressed
+signal drive_horn_pressed
+signal drive_exit_pressed
+
 signal zoom_delta_requested(delta_zoom: float)
 signal closeup_toggled
 signal outfit_cycle_requested
 signal weapon_cycle_requested
 signal weather_toggle_requested
+signal flashlight_toggled
 
 @onready var joystick_area: Control = $HUDRoot/JoystickArea
 @onready var joystick_knob: Panel = $HUDRoot/JoystickArea/Knob
-@onready var state_label: Label = $HUDRoot/InfoPanel/VBox/StateValue
-@onready var outfit_btn: Button = $HUDRoot/TopToolbar/BtnOutfit
-@onready var weapon_btn: Button = $HUDRoot/TopToolbar/BtnWeapon
-@onready var weather_btn: Button = $HUDRoot/TopToolbar/BtnWeather
-@onready var closeup_btn: Button = $HUDRoot/TopToolbar/BtnCloseup
 
-@onready var btn_attack: Button = $HUDRoot/ActionCluster/BtnAttack
-@onready var btn_shove: Button = $HUDRoot/ActionCluster/BtnShove
-@onready var btn_aim: Button = $HUDRoot/ActionCluster/BtnAim
-@onready var btn_sprint: Button = $HUDRoot/ActionCluster/BtnSprint
-@onready var btn_crouch: Button = $HUDRoot/ActionCluster/BtnCrouch
-@onready var btn_sit: Button = $HUDRoot/ActionCluster/BtnSit
+# Top-Left PZ Sidebar
+@onready var hp_bar: ProgressBar = $HUDRoot/LeftSidebar/VBox/HPBar
+@onready var stamina_bar: ProgressBar = $HUDRoot/LeftSidebar/VBox/StaminaBar
+@onready var state_label: Label = $HUDRoot/LeftSidebar/VBox/StateLabel
+@onready var weapon_btn: Button = $HUDRoot/LeftSidebar/VBox/BtnWeapon
+@onready var outfit_btn: Button = $HUDRoot/LeftSidebar/VBox/QuickRow/BtnOutfit
+@onready var closeup_btn: Button = $HUDRoot/LeftSidebar/VBox/QuickRow/BtnCloseup
+@onready var weather_btn: Button = $HUDRoot/LeftSidebar/VBox/LightRow/BtnWeather
+@onready var flashlight_btn: Button = $HUDRoot/LeftSidebar/VBox/LightRow/BtnFlashlight
 
-@onready var btn_zoom_in: Button = $HUDRoot/TopToolbar/BtnZoomIn
-@onready var btn_zoom_out: Button = $HUDRoot/TopToolbar/BtnZoomOut
+# Top-Right Digital Watch & Moodles (Foto 4!)
+@onready var watch_time_label: Label = $HUDRoot/WatchPanel/VBox/TimeLabel
+@onready var watch_meta_label: Label = $HUDRoot/WatchPanel/VBox/MetaLabel
+@onready var btn_zoom_out: Button = $HUDRoot/WatchPanel/VBox/ZoomRow/BtnZoomOut
+@onready var btn_zoom_in: Button = $HUDRoot/WatchPanel/VBox/ZoomRow/BtnZoomIn
+@onready var moodles_box: VBoxContainer = $HUDRoot/MoodlesColumn
+
+# Top-Center Toast + Bottom-Center Context / Hotbar / Car Dashboard
+@onready var toast_panel: PanelContainer = $HUDRoot/ToastPanel
+@onready var toast_label: Label = $HUDRoot/ToastPanel/ToastLabel
+@onready var context_btn: Button = $HUDRoot/BottomCenter/ContextBtn
+@onready var hotbar_panel: PanelContainer = $HUDRoot/BottomCenter/HotbarPanel
+@onready var btn_hb_bandage: Button = $HUDRoot/BottomCenter/HotbarPanel/HBox/BtnBandage
+@onready var btn_hb_food: Button = $HUDRoot/BottomCenter/HotbarPanel/HBox/BtnFood
+@onready var btn_hb_water: Button = $HUDRoot/BottomCenter/HotbarPanel/HBox/BtnWater
+@onready var btn_hb_fuel: Button = $HUDRoot/BottomCenter/HotbarPanel/HBox/BtnFuel
+
+@onready var car_dash_panel: PanelContainer = $HUDRoot/BottomCenter/CarDashboard
+@onready var car_name_label: Label = $HUDRoot/BottomCenter/CarDashboard/VBox/CarName
+@onready var car_speed_label: Label = $HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow/SpeedLabel
+@onready var car_fuel_bar: ProgressBar = $HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow/FuelBar
+@onready var car_lights_label: Label = $HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow/LightsLabel
+
+# Bottom-Right Mobile Clusters (On Foot vs Driving)
+@onready var foot_cluster: Control = $HUDRoot/FootCluster
+@onready var btn_attack: Button = $HUDRoot/FootCluster/BtnAttack
+@onready var btn_shove: Button = $HUDRoot/FootCluster/BtnShove
+@onready var btn_aim: Button = $HUDRoot/FootCluster/BtnAim
+@onready var btn_sprint: Button = $HUDRoot/FootCluster/BtnSprint
+@onready var btn_crouch: Button = $HUDRoot/FootCluster/BtnCrouch
+@onready var btn_sit: Button = $HUDRoot/FootCluster/BtnSit
+
+@onready var drive_cluster: Control = $HUDRoot/DriveCluster
+@onready var btn_gas: Button = $HUDRoot/DriveCluster/BtnGas
+@onready var btn_brake: Button = $HUDRoot/DriveCluster/BtnBrake
+@onready var btn_headlights: Button = $HUDRoot/DriveCluster/BtnHeadlights
+@onready var btn_horn: Button = $HUDRoot/DriveCluster/BtnHorn
+@onready var btn_exit_car: Button = $HUDRoot/DriveCluster/BtnExitCar
 
 var _joy_touch_id: int = -1
 var _joy_active_mouse: bool = false
 var _joy_max_radius: float = 54.0
+var _toast_timer: float = 0.0
 
 
 func _ready() -> void:
 	joystick_area.gui_input.connect(_on_joystick_gui_input)
 
+	# Controles a pé
 	btn_attack.pressed.connect(func() -> void: attack_pressed.emit())
 	btn_shove.pressed.connect(func() -> void: shove_pressed.emit())
 	btn_aim.toggled.connect(func(v: bool) -> void: aim_toggled.emit(v))
@@ -46,14 +92,109 @@ func _ready() -> void:
 	btn_crouch.toggled.connect(func(v: bool) -> void: crouch_toggled.emit(v))
 	btn_sit.pressed.connect(func() -> void: sit_pressed.emit())
 
-	btn_zoom_in.pressed.connect(func() -> void: zoom_delta_requested.emit(-1.5))
-	btn_zoom_out.pressed.connect(func() -> void: zoom_delta_requested.emit(1.5))
+	# Controles dirigindo
+	btn_gas.button_down.connect(func() -> void: drive_gas_changed.emit(true))
+	btn_gas.button_up.connect(func() -> void: drive_gas_changed.emit(false))
+	btn_brake.button_down.connect(func() -> void: drive_brake_changed.emit(true))
+	btn_brake.button_up.connect(func() -> void: drive_brake_changed.emit(false))
+	btn_headlights.pressed.connect(func() -> void: drive_headlights_pressed.emit())
+	btn_horn.pressed.connect(func() -> void: drive_horn_pressed.emit())
+	btn_exit_car.pressed.connect(func() -> void: drive_exit_pressed.emit())
+
+	# Interação / Hotbar / Toolbar PZ
+	context_btn.pressed.connect(func() -> void: interact_pressed.emit())
+	btn_hb_bandage.pressed.connect(func() -> void: hotbar_item_pressed.emit("bandage"))
+	btn_hb_food.pressed.connect(func() -> void: hotbar_item_pressed.emit("food"))
+	btn_hb_water.pressed.connect(func() -> void: hotbar_item_pressed.emit("water"))
+	btn_hb_fuel.pressed.connect(func() -> void: hotbar_item_pressed.emit("fuel"))
+
+	btn_zoom_in.pressed.connect(func() -> void: zoom_delta_requested.emit(-1.6))
+	btn_zoom_out.pressed.connect(func() -> void: zoom_delta_requested.emit(1.6))
 	closeup_btn.pressed.connect(func() -> void: closeup_toggled.emit())
 	outfit_btn.pressed.connect(func() -> void: outfit_cycle_requested.emit())
 	weapon_btn.pressed.connect(func() -> void: weapon_cycle_requested.emit())
 	weather_btn.pressed.connect(func() -> void: weather_toggle_requested.emit())
+	flashlight_btn.pressed.connect(func() -> void: flashlight_toggled.emit())
 
+	toast_panel.visible = false
+	context_btn.visible = false
+	set_driving_mode(false)
 	_reset_knob()
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			toast_panel.visible = false
+
+
+func set_driving_mode(driving: bool) -> void:
+	foot_cluster.visible = not driving
+	drive_cluster.visible = driving
+	hotbar_panel.visible = not driving
+	car_dash_panel.visible = driving
+	if driving:
+		context_btn.visible = false
+
+
+func update_car_dashboard(car_name: String, kmh: int, fuel_pct: float, lights_on: bool) -> void:
+	car_name_label.text = car_name
+	car_speed_label.text = "%d km/h" % kmh
+	car_fuel_bar.value = fuel_pct
+	car_lights_label.text = "FAROL: ON" if lights_on else "FAROL: OFF"
+
+
+func set_context_prompt(text: String) -> void:
+	context_btn.visible = not text.is_empty()
+	context_btn.text = text
+
+
+func show_toast(msg: String) -> void:
+	toast_label.text = msg
+	toast_panel.visible = true
+	_toast_timer = 2.6
+
+
+func update_survival_ui(stats: SurvivalStats) -> void:
+	hp_bar.value = stats.health
+	stamina_bar.value = stats.stamina
+	watch_time_label.text = stats.get_clock_text()
+	watch_meta_label.text = "DIA %d • %.1f°C" % [stats.day_count, stats.temperature_c]
+
+	btn_hb_bandage.text = "Bandagem (%d)" % int(stats.inventory.get("bandage", 0))
+	btn_hb_food.text = "Comida (%d)" % int(stats.inventory.get("food", 0))
+	btn_hb_water.text = "Água (%d)" % int(stats.inventory.get("water", 0))
+	btn_hb_fuel.text = "Gasol. (%d)" % int(stats.inventory.get("fuel", 0))
+
+	# Reconstruir coluna de Moodles estilo Project Zomboid (Foto 4!)
+	for child in moodles_box.get_children():
+		child.queue_free()
+
+	for m in stats.get_active_moodles():
+		var badge := PanelContainer.new()
+		badge.custom_minimum_size = Vector2(44, 44)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = m["color"]
+		sb.border_width_left = 2
+		sb.border_width_top = 2
+		sb.border_width_right = 2
+		sb.border_width_bottom = 2
+		sb.border_color = Color(0.92, 0.92, 0.88, 0.9)
+		sb.corner_radius_top_left = 22
+		sb.corner_radius_top_right = 22
+		sb.corner_radius_bottom_right = 22
+		sb.corner_radius_bottom_left = 22
+		badge.add_theme_stylebox_override("panel", sb)
+
+		var lbl := Label.new()
+		lbl.text = m["icon"]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 14)
+		badge.add_child(lbl)
+		moodles_box.add_child(badge)
 
 
 func set_state_text(text: String) -> void:
@@ -63,7 +204,7 @@ func set_state_text(text: String) -> void:
 
 func set_outfit_label(name_text: String) -> void:
 	if is_instance_valid(outfit_btn):
-		outfit_btn.text = "Roupa: " + name_text
+		outfit_btn.text = name_text
 
 
 func set_weapon_label(name_text: String) -> void:
@@ -73,17 +214,17 @@ func set_weapon_label(name_text: String) -> void:
 
 func set_weather_label(is_rainy: bool) -> void:
 	if is_instance_valid(weather_btn):
-		weather_btn.text = "Clima: Noite Chuvosa" if is_rainy else "Clima: Dia Nublado"
+		weather_btn.text = "Noite" if is_rainy else "Dia"
+
+
+func set_flashlight_label(is_on: bool) -> void:
+	if is_instance_valid(flashlight_btn):
+		flashlight_btn.text = "Lanterna: ON" if is_on else "Lanterna"
 
 
 func set_closeup_label(is_close: bool) -> void:
 	if is_instance_valid(closeup_btn):
-		closeup_btn.text = "Câmera: Perto" if is_close else "Câmera: Zomboid"
-
-
-func sync_crouch_toggle(active: bool) -> void:
-	if is_instance_valid(btn_crouch):
-		btn_crouch.set_pressed_no_signal(active)
+		closeup_btn.text = "Perto" if is_close else "Zomboid"
 
 
 func _on_joystick_gui_input(event: InputEvent) -> void:

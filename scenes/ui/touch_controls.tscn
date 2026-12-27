@@ -1,54 +1,103 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/touch_controls.gd" id="1_touch"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.08, 0.1, 0.12, 0.78)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pz_panel"]
+bg_color = Color(0.08, 0.1, 0.12, 0.84)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.45, 0.5, 0.52, 0.55)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 10.0
-content_margin_top = 8.0
-content_margin_right = 10.0
-content_margin_bottom = 8.0
+border_color = Color(0.42, 0.46, 0.48, 0.65)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_watch"]
+bg_color = Color(0.07, 0.09, 0.08, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.32, 0.36, 0.34, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.72, 0.18, 0.16, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stamina_fill"]
+bg_color = Color(0.45, 0.66, 0.24, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fuel_fill"]
+bg_color = Color(0.84, 0.62, 0.16, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_joy_base"]
-bg_color = Color(0.08, 0.1, 0.13, 0.52)
+bg_color = Color(0.08, 0.1, 0.12, 0.56)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.75, 0.8, 0.78, 0.55)
-corner_radius_top_left = 82
-corner_radius_top_right = 82
-corner_radius_bottom_right = 82
-corner_radius_bottom_left = 82
+border_color = Color(0.72, 0.76, 0.72, 0.52)
+corner_radius_top_left = 78
+corner_radius_top_right = 78
+corner_radius_bottom_right = 78
+corner_radius_bottom_left = 78
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_joy_knob"]
-bg_color = Color(0.76, 0.82, 0.72, 0.82)
+bg_color = Color(0.74, 0.8, 0.7, 0.84)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.14, 0.18, 0.16, 0.9)
-corner_radius_top_left = 28
-corner_radius_top_right = 28
-corner_radius_bottom_right = 28
-corner_radius_bottom_left = 28
+border_color = Color(0.12, 0.16, 0.14, 0.92)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_attack_btn"]
-bg_color = Color(0.64, 0.19, 0.16, 0.88)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red"]
+bg_color = Color(0.62, 0.17, 0.15, 0.9)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.95, 0.72, 0.65, 0.85)
+border_color = Color(0.92, 0.72, 0.66, 0.8)
+corner_radius_top_left = 40
+corner_radius_top_right = 40
+corner_radius_bottom_right = 40
+corner_radius_bottom_left = 40
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_green"]
+bg_color = Color(0.2, 0.48, 0.24, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.68, 0.9, 0.7, 0.85)
 corner_radius_top_left = 40
 corner_radius_top_right = 40
 corner_radius_bottom_right = 40
@@ -67,179 +116,441 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="InfoPanel" type="PanelContainer" parent="HUDRoot"]
+[node name="LeftSidebar" type="PanelContainer" parent="HUDRoot"]
 layout_mode = 0
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 330.0
-offset_bottom = 118.0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 216.0
+offset_bottom = 210.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_pz_panel")
 
-[node name="VBox" type="VBoxContainer" parent="HUDRoot/InfoPanel"]
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/LeftSidebar"]
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 3
+theme_override_constants/separation = 5
 
-[node name="Title" type="Label" parent="HUDRoot/InfoPanel/VBox"]
+[node name="StateLabel" type="Label" parent="HUDRoot/LeftSidebar/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.92, 0.74, 1)
-theme_override_font_sizes/font_size = 15
-text = "MEU COSIO — TESTE 3D ZOMBOID"
-
-[node name="StateValue" type="Label" parent="HUDRoot/InfoPanel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.84, 0.9, 0.72, 1)
+theme_override_font_sizes/font_size = 13
 text = "PARADO (IDLE)"
 
-[node name="Hint" type="Label" parent="HUDRoot/InfoPanel/VBox"]
+[node name="HPBar" type="ProgressBar" parent="HUDRoot/LeftSidebar/VBox"]
+custom_minimum_size = Vector2(0, 14)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.76, 0.78, 0.92)
-theme_override_font_sizes/font_size = 11
-text = "WASD Mover | Shift Correr | C Agachar | G Sentar
-Dir. Mouse Mirar | Esq. Mouse Atacar | Espaço Empurrar"
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+value = 100.0
+show_percentage = false
 
-[node name="TopToolbar" type="HBoxContainer" parent="HUDRoot"]
+[node name="StaminaBar" type="ProgressBar" parent="HUDRoot/LeftSidebar/VBox"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_stamina_fill")
+value = 100.0
+show_percentage = false
+
+[node name="BtnWeapon" type="Button" parent="HUDRoot/LeftSidebar/VBox"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Arma: Taco Beisebol"
+
+[node name="QuickRow" type="HBoxContainer" parent="HUDRoot/LeftSidebar/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnOutfit" type="Button" parent="HUDRoot/LeftSidebar/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Sobrevivente"
+
+[node name="BtnCloseup" type="Button" parent="HUDRoot/LeftSidebar/VBox/QuickRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Zomboid"
+
+[node name="LightRow" type="HBoxContainer" parent="HUDRoot/LeftSidebar/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnWeather" type="Button" parent="HUDRoot/LeftSidebar/VBox/LightRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Dia"
+
+[node name="BtnFlashlight" type="Button" parent="HUDRoot/LeftSidebar/VBox/LightRow"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Lanterna"
+
+[node name="WatchPanel" type="PanelContainer" parent="HUDRoot"]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -640.0
-offset_top = 16.0
-offset_right = -16.0
-offset_bottom = 52.0
+offset_left = -156.0
+offset_top = 14.0
+offset_right = -14.0
+offset_bottom = 104.0
 grow_horizontal = 0
-theme_override_constants/separation = 6
-alignment = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_watch")
 
-[node name="BtnZoomOut" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(36, 34)
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/WatchPanel"]
 layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="TimeLabel" type="Label" parent="HUDRoot/WatchPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.94, 0.56, 1)
+theme_override_font_sizes/font_size = 24
+text = "09:30"
+horizontal_alignment = 1
+
+[node name="MetaLabel" type="Label" parent="HUDRoot/WatchPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.84, 0.74, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "DIA 1 • 21.4°C"
+horizontal_alignment = 1
+
+[node name="ZoomRow" type="HBoxContainer" parent="HUDRoot/WatchPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnZoomOut" type="Button" parent="HUDRoot/WatchPanel/VBox/ZoomRow"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
 text = "-"
 
-[node name="BtnZoomIn" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(36, 34)
+[node name="BtnZoomIn" type="Button" parent="HUDRoot/WatchPanel/VBox/ZoomRow"]
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
 text = "+"
 
-[node name="BtnCloseup" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(128, 34)
-layout_mode = 2
-focus_mode = 0
-text = "Câmera: Zomboid"
+[node name="MoodlesColumn" type="VBoxContainer" parent="HUDRoot"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -64.0
+offset_top = 114.0
+offset_right = -16.0
+offset_bottom = 390.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="BtnOutfit" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(142, 34)
-layout_mode = 2
-focus_mode = 0
-text = "Roupa: Sobrevivente"
+[node name="ToastPanel" type="PanelContainer" parent="HUDRoot"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -190.0
+offset_top = 16.0
+offset_right = 190.0
+offset_bottom = 52.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pz_panel")
 
-[node name="BtnWeapon" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(146, 34)
+[node name="ToastLabel" type="Label" parent="HUDRoot/ToastPanel"]
 layout_mode = 2
-focus_mode = 0
-text = "Arma: Taco Beisebol"
+theme_override_colors/font_color = Color(0.95, 0.92, 0.76, 1)
+theme_override_font_sizes/font_size = 13
+text = "Status"
+horizontal_alignment = 1
 
-[node name="BtnWeather" type="Button" parent="HUDRoot/TopToolbar"]
-custom_minimum_size = Vector2(146, 34)
+[node name="BottomCenter" type="VBoxContainer" parent="HUDRoot"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -126.0
+offset_right = 220.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="ContextBtn" type="Button" parent="HUDRoot/BottomCenter"]
+visible = false
+custom_minimum_size = Vector2(240, 42)
 layout_mode = 2
+size_flags_horizontal = 4
 focus_mode = 0
-text = "Clima: Dia Nublado"
+theme_override_font_sizes/font_size = 14
+text = "[E] ENTRAR NO CARRO"
+
+[node name="HotbarPanel" type="PanelContainer" parent="HUDRoot/BottomCenter"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pz_panel")
+
+[node name="HBox" type="HBoxContainer" parent="HUDRoot/BottomCenter/HotbarPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnBandage" type="Button" parent="HUDRoot/BottomCenter/HotbarPanel/HBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Bandagem (2)"
+
+[node name="BtnFood" type="Button" parent="HUDRoot/BottomCenter/HotbarPanel/HBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Comida (2)"
+
+[node name="BtnWater" type="Button" parent="HUDRoot/BottomCenter/HotbarPanel/HBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Água (2)"
+
+[node name="BtnFuel" type="Button" parent="HUDRoot/BottomCenter/HotbarPanel/HBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Gasol. (1)"
+
+[node name="CarDashboard" type="PanelContainer" parent="HUDRoot/BottomCenter"]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_watch")
+
+[node name="VBox" type="VBoxContainer" parent="HUDRoot/BottomCenter/CarDashboard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CarName" type="Label" parent="HUDRoot/BottomCenter/CarDashboard/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.9, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "Chevalier Nyala (Sedan)"
+horizontal_alignment = 1
+
+[node name="StatsRow" type="HBoxContainer" parent="HUDRoot/BottomCenter/CarDashboard/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SpeedLabel" type="Label" parent="HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.94, 0.56, 1)
+theme_override_font_sizes/font_size = 16
+text = "0 km/h"
+
+[node name="FuelBar" type="ProgressBar" parent="HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_styles/fill = SubResource("StyleBoxFlat_fuel_fill")
+value = 78.0
+show_percentage = false
+
+[node name="LightsLabel" type="Label" parent="HUDRoot/BottomCenter/CarDashboard/VBox/StatsRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.88, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "FAROL: OFF"
+horizontal_alignment = 2
 
 [node name="JoystickArea" type="Panel" parent="HUDRoot"]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 34.0
-offset_top = -198.0
-offset_right = 198.0
-offset_bottom = -34.0
+offset_left = 26.0
+offset_top = -182.0
+offset_right = 182.0
+offset_bottom = -26.0
 grow_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_joy_base")
 
 [node name="Knob" type="Panel" parent="HUDRoot/JoystickArea"]
 layout_mode = 0
-offset_left = 54.0
-offset_top = 54.0
-offset_right = 110.0
-offset_bottom = 110.0
+offset_left = 52.0
+offset_top = 52.0
+offset_right = 104.0
+offset_bottom = 104.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_joy_knob")
 
-[node name="ActionCluster" type="Control" parent="HUDRoot"]
+[node name="FootCluster" type="Control" parent="HUDRoot"]
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -336.0
-offset_top = -220.0
-offset_right = -24.0
-offset_bottom = -24.0
+offset_left = -316.0
+offset_top = -208.0
+offset_right = -18.0
+offset_bottom = -18.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
 
-[node name="BtnAttack" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnAttack" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 206.0
-offset_top = 98.0
-offset_right = 290.0
-offset_bottom = 182.0
+offset_left = 196.0
+offset_top = 90.0
+offset_right = 282.0
+offset_bottom = 176.0
 focus_mode = 0
-theme_override_styles/normal = SubResource("StyleBoxFlat_attack_btn")
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
 theme_override_font_sizes/font_size = 14
 text = "ATACAR"
 
-[node name="BtnShove" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnShove" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 104.0
-offset_top = 122.0
-offset_right = 194.0
-offset_bottom = 178.0
+offset_left = 98.0
+offset_top = 114.0
+offset_right = 186.0
+offset_bottom = 172.0
 focus_mode = 0
+theme_override_font_sizes/font_size = 12
 text = "EMPURRAR"
 
-[node name="BtnAim" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnAim" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 202.0
-offset_top = 26.0
-offset_right = 290.0
-offset_bottom = 78.0
+offset_left = 192.0
+offset_top = 18.0
+offset_right = 280.0
+offset_bottom = 72.0
 focus_mode = 0
 toggle_mode = true
+theme_override_font_sizes/font_size = 12
 text = "MIRAR"
 
-[node name="BtnSprint" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnSprint" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 104.0
-offset_top = 56.0
-offset_right = 192.0
-offset_bottom = 104.0
+offset_left = 98.0
+offset_top = 48.0
+offset_right = 184.0
+offset_bottom = 98.0
 focus_mode = 0
 toggle_mode = true
+theme_override_font_sizes/font_size = 12
 text = "CORRER"
 
-[node name="BtnCrouch" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnCrouch" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 14.0
-offset_top = 122.0
-offset_right = 94.0
-offset_bottom = 178.0
+offset_left = 6.0
+offset_top = 114.0
+offset_right = 88.0
+offset_bottom = 172.0
 focus_mode = 0
 toggle_mode = true
+theme_override_font_sizes/font_size = 11
 text = "AGACHAR"
 
-[node name="BtnSit" type="Button" parent="HUDRoot/ActionCluster"]
+[node name="BtnSit" type="Button" parent="HUDRoot/FootCluster"]
 layout_mode = 0
-offset_left = 14.0
-offset_top = 56.0
-offset_right = 94.0
-offset_bottom = 104.0
+offset_left = 6.0
+offset_top = 48.0
+offset_right = 88.0
+offset_bottom = 98.0
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "SENTAR"
+
+[node name="DriveCluster" type="Control" parent="HUDRoot"]
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -316.0
+offset_top = -208.0
+offset_right = -18.0
+offset_bottom = -18.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="BtnGas" type="Button" parent="HUDRoot/DriveCluster"]
+layout_mode = 0
+offset_left = 196.0
+offset_top = 86.0
+offset_right = 282.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_green")
+theme_override_font_sizes/font_size = 13
+text = "ACELERAR"
+
+[node name="BtnBrake" type="Button" parent="HUDRoot/DriveCluster"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 108.0
+offset_right = 186.0
+offset_bottom = 174.0
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
+theme_override_font_sizes/font_size = 12
+text = "FREIO/RÉ"
+
+[node name="BtnHeadlights" type="Button" parent="HUDRoot/DriveCluster"]
+layout_mode = 0
+offset_left = 190.0
+offset_top = 16.0
+offset_right = 280.0
+offset_bottom = 68.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "FAROL"
+
+[node name="BtnHorn" type="Button" parent="HUDRoot/DriveCluster"]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 40.0
+offset_right = 184.0
+offset_bottom = 92.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "BUZINA"
+
+[node name="BtnExitCar" type="Button" parent="HUDRoot/DriveCluster"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 108.0
+offset_right = 88.0
+offset_bottom = 174.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "SAIR"
