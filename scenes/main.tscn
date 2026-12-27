@@ -1,0 +1,100 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/touch_controls.tscn" id="3_touch"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_h"]
+size = Vector2(1280, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall_v"]
+size = Vector2(32, 720)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_obstacle"]
+size = Vector2(120, 120)
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_left = -640.0
+offset_top = -360.0
+offset_right = 640.0
+offset_bottom = 360.0
+color = Color(0.09, 0.12, 0.18, 1)
+
+[node name="ArenaWalls" type="StaticBody2D" parent="."]
+
+[node name="WallTop" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(0, -344)
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="WallTopVisual" type="ColorRect" parent="ArenaWalls/WallTop"]
+offset_left = -640.0
+offset_top = -16.0
+offset_right = 640.0
+offset_bottom = 16.0
+color = Color(0.2, 0.26, 0.36, 1)
+
+[node name="WallBottom" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(0, 344)
+shape = SubResource("RectangleShape2D_wall_h")
+
+[node name="WallBottomVisual" type="ColorRect" parent="ArenaWalls/WallBottom"]
+offset_left = -640.0
+offset_top = -16.0
+offset_right = 640.0
+offset_bottom = 16.0
+color = Color(0.2, 0.26, 0.36, 1)
+
+[node name="WallLeft" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(-624, 0)
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="WallLeftVisual" type="ColorRect" parent="ArenaWalls/WallLeft"]
+offset_left = -16.0
+offset_top = -360.0
+offset_right = 16.0
+offset_bottom = 360.0
+color = Color(0.2, 0.26, 0.36, 1)
+
+[node name="WallRight" type="CollisionShape2D" parent="ArenaWalls"]
+position = Vector2(624, 0)
+shape = SubResource("RectangleShape2D_wall_v")
+
+[node name="WallRightVisual" type="ColorRect" parent="ArenaWalls/WallRight"]
+offset_left = -16.0
+offset_top = -360.0
+offset_right = 16.0
+offset_bottom = 360.0
+color = Color(0.2, 0.26, 0.36, 1)
+
+[node name="ObstacleLeft" type="StaticBody2D" parent="."]
+position = Vector2(-240, -60)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ObstacleLeft"]
+shape = SubResource("RectangleShape2D_obstacle")
+
+[node name="Visual" type="ColorRect" parent="ObstacleLeft"]
+offset_left = -60.0
+offset_top = -60.0
+offset_right = 60.0
+offset_bottom = 60.0
+color = Color(0.28, 0.35, 0.47, 1)
+
+[node name="ObstacleRight" type="StaticBody2D" parent="."]
+position = Vector2(240, 80)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ObstacleRight"]
+shape = SubResource("RectangleShape2D_obstacle")
+
+[node name="Visual" type="ColorRect" parent="ObstacleRight"]
+offset_left = -60.0
+offset_top = -60.0
+offset_right = 60.0
+offset_bottom = 60.0
+color = Color(0.28, 0.35, 0.47, 1)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="TouchControls" parent="." instance=ExtResource("3_touch")]
