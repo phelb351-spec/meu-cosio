@@ -59,6 +59,8 @@ var _siren_blue: OmniLight3D
 var _siren_timer: float = 0.0
 var _engine_noise_timer: float = 0.0
 var _steer_angle: float = 0.0
+var _engine_smoke: CPUParticles3D = null
+var net_id: int = -1
 
 
 func _ready() -> void:
@@ -72,6 +74,7 @@ func _ready() -> void:
 	parts["tires"] = clampf(68.0 + float((seed_v * 13) % 32), 45.0, 100.0)
 	parts["hood"] = clampf(65.0 + float((seed_v * 5) % 35), 40.0, 100.0)
 	_build_vehicle()
+	_attach_engine_smoke()
 
 
 func get_display_name() -> String:
@@ -122,6 +125,7 @@ func siphon_fuel(max_amount: float = 35.0) -> float:
 func repair_part(part_name: String, amount: float = 28.0) -> void:
 	if parts.has(part_name):
 		parts[part_name] = minf(100.0, float(parts[part_name]) + amount)
+	_refresh_engine_smoke()
 
 
 func toggle_alarm() -> bool:
@@ -141,6 +145,76 @@ func apply_collision_damage(impact: float) -> void:
 	parts["engine"] = maxf(0.0, float(parts["engine"]) - impact * 7.5)
 	parts["windshield"] = maxf(0.0, float(parts["windshield"]) - impact * 5.0)
 	parts["tires"] = maxf(0.0, float(parts["tires"]) - impact * 3.0)
+	_refresh_engine_smoke()
+
+
+func _attach_engine_smoke() -> void:
+	if is_instance_valid(_engine_smoke):
+		_engine_smoke.queue_free()
+	_engine_smoke = CPUParticles3D.new()
+	_engine_smoke.name = "EngineSmoke"
+	_engine_smoke.amount = 10
+	_engine_smoke.lifetime = 1.6
+	_engine_smoke.direction = Vector3(0.0, 1.0, 0.25)
+	_engine_smoke.spread = 22.0
+	_engine_smoke.gravity = Vector3(0.0, 0.35, 0.0)
+	_engine_smoke.initial_velocity_min = 0.55
+	_engine_smoke.initial_velocity_max = 1.05
+	_engine_smoke.scale_amount_min = 0.6
+	_engine_smoke.scale_amount_max = 1.8
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0.22, 0.22, 0.22, 0.0), Color(0.26, 0.26, 0.26, 0.42), Color(0.35, 0.35, 0.35, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	_engine_smoke.color_ramp = g
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.32, 0.32)
+	var sm := StandardMaterial3D.new()
+	sm.vertex_color_use_as_albedo = true
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.material = sm
+	_engine_smoke.mesh = qm
+	_engine_smoke.position = Vector3(0.0, 0.92, -1.55)
+	add_child(_engine_smoke)
+	_refresh_engine_smoke()
+
+
+func _refresh_engine_smoke() -> void:
+	if is_instance_valid(_engine_smoke):
+		_engine_smoke.emitting = float(parts.get("engine", 100.0)) < 55.0
+
+
+func get_net_state() -> Dictionary:
+	return {
+		"i": net_id,
+		"x": global_position.x,
+		"z": global_position.z,
+		"y": rotation.y,
+		"s": current_speed,
+		"f": fuel,
+		"hl": headlights_on,
+		"hw": hotwired,
+		"al": alarm_active,
+		"en": float(parts.get("engine", 80.0)),
+	}
+
+
+func apply_net_state(st: Dictionary) -> void:
+	if is_occupied:
+		return
+	var tp := Vector3(float(st.get("x", global_position.x)), global_position.y, float(st.get("z", global_position.z)))
+	global_position = global_position.lerp(tp, 0.45)
+	rotation.y = lerp_angle(rotation.y, float(st.get("y", rotation.y)), 0.45)
+	current_speed = float(st.get("s", 0.0))
+	fuel = float(st.get("f", fuel))
+	hotwired = bool(st.get("hw", hotwired))
+	alarm_active = bool(st.get("al", alarm_active))
+	parts["engine"] = float(st.get("en", parts["engine"]))
+	var want_hl := bool(st.get("hl", false))
+	if want_hl != headlights_on:
+		toggle_headlights()
+	_refresh_engine_smoke()
 
 
 func get_speed_kmh() -> int:

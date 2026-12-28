@@ -1,10 +1,11 @@
 class_name PZSystems
 extends Node
 
-# Simulação de Mundo, Base 3D, Clima, Eventos Meta, Fogo, Coleta, Horta e Sobrevivência PZ (v11)!
+# Simulação de Mundo, Base 3D Artística (PZArtModels), Clima, Eventos Meta, Fogo Vivo, Horta e Sobrevivência PZ (v12)!
 
 signal world_toast(msg: String)
 signal broadcast_noise(origin: Vector3, radius: float)
+signal prop_built_net(kind: String, pos: Vector3, extra: int)
 
 var player: ZomboidPlayer
 var stats: SurvivalStats
@@ -14,9 +15,12 @@ var world_builder: TestWorldBuilder
 var curtains_closed: bool = false
 var barricades: Dictionary = {}             # door_index -> plank_count
 var barricade_nodes: Array[Node3D] = []
-var fires: Array[Dictionary] = []           # {"pos", "life", "node", "light"}
+var fires: Array[Dictionary] = []           # {"pos", "life", "node", "light", "is_campfire"}
 var rain_collectors: Array[Dictionary] = [] # {"pos", "water", "node"}
-var crops_stage: int = 0                    # 0=arado, 1=plantado, 2=regado, 3=maduro
+var sheet_ropes: Array[Node3D] = []
+var grave_nodes: Array[Node3D] = []
+var crop_node: Node3D = null
+var crops_stage: int = 0                    # 0=arado, 1=broto, 2=crescendo, 3=maduro
 var erosion_pct: float = 0.0
 var alarm_timer: float = 0.0
 var alarm_pos: Vector3 = Vector3.ZERO
@@ -26,7 +30,8 @@ var _meta_event_timer: float = 55.0
 var _thunder_timer: float = 18.0
 var _fire_tick: float = 0.0
 var _is_storm: bool = false
-var _curtain_node: MeshInstance3D = null
+var _curtain_node: Node3D = null
+var _sway_time: float = 0.0
 
 
 func setup(p: ZomboidPlayer, s: SurvivalStats, wb: TestWorldBuilder) -> void:
@@ -37,7 +42,13 @@ func setup(p: ZomboidPlayer, s: SurvivalStats, wb: TestWorldBuilder) -> void:
 
 func step(delta: float, is_raining: bool, is_storm: bool) -> void:
 	_is_storm = is_storm
+	_sway_time += delta
 	erosion_pct = clampf(float(stats.day_count - 1) * 3.5 + (stats.game_minutes / 1440.0) * 3.5, 0.0, 100.0)
+
+	# Balanço suave no vento nas cordas de lençol
+	for sr in sheet_ropes:
+		if is_instance_valid(sr):
+			sr.rotation.z = sin(_sway_time * 1.9 + sr.position.x) * (0.09 if is_storm else 0.035)
 
 	# Alarme de casa / carro (#81)
 	if alarm_timer > 0.0:
@@ -80,34 +91,59 @@ func step(delta: float, is_raining: bool, is_storm: bool) -> void:
 				get_node("/root/PZAudio").play_sfx("thunder", -6.0, 0.14)
 			world_toast.emit("TROVÃO! Tempestade forte lá fora.")
 
-	# Coletores de chuva enchendo água contaminada (#61, #98)
-	if is_raining and not rain_collectors.is_empty():
+	# Coletores de chuva enchendo água + nível visual da água subindo dentro do barril (#61, #98)
+	if not rain_collectors.is_empty():
 		for rc in rain_collectors:
-			rc["water"] = minf(100.0, float(rc["water"]) + delta * 4.5)
+			if is_raining:
+				rc["water"] = minf(100.0, float(rc["water"]) + delta * 4.5)
+			var bnode: Node3D = rc.get("node", null)
+			if is_instance_valid(bnode) and bnode.has_meta("water_mesh"):
+				var wm: MeshInstance3D = bnode.get_meta("water_mesh") as MeshInstance3D
+				var base_h: float = float(bnode.get_meta("base_h", 0.20))
+				if is_instance_valid(wm):
+					var fill_t := clampf(float(rc["water"]) / 100.0, 0.05, 1.0)
+					wm.position.y = base_h + lerpf(0.36, 0.78, fill_t)
 
-	# Fogo / Molotov queimando zumbis + luz cintilante realista (#47, #87)
+	# Fogo / Fogueira / Molotov: luz cintilante orgânica + aquecimento do sobrevivente + dano em zumbis (#47, #87)
 	_fire_tick += delta
-	if _fire_tick >= 0.14:
+	if _fire_tick >= 0.08:
 		var dt_f := _fire_tick
 		_fire_tick = 0.0
 		var alive_fires: Array[Dictionary] = []
+		var now_s := Time.get_ticks_msec() * 0.001
+		var near_campfire := false
 		for f in fires:
 			f["life"] = float(f["life"]) - dt_f
 			var fl: OmniLight3D = f.get("light", null)
 			if is_instance_valid(fl):
-				fl.light_energy = 2.6 + sin(Time.get_ticks_msec() * 0.015) * 0.55 + randf_range(-0.25, 0.25)
+				var wave := sin(now_s * 11.5 + float(f["pos"].x)) * 0.42 + sin(now_s * 23.0) * 0.24
+				fl.light_energy = clampf(2.7 + wave + randf_range(-0.18, 0.18), 1.6, 3.8)
 			var fpos: Vector3 = f["pos"]
+			if is_instance_valid(player) and player.global_position.distance_to(fpos) < 3.4:
+				near_campfire = true
 			for z in world_builder.zombies:
 				if is_instance_valid(z) and z.ai_state != ZomboidZombie.AIState.DEAD:
-					if z.global_position.distance_to(fpos) < 2.1:
-						z.apply_damage(6.0, (z.global_position - fpos).normalized(), false, false)
-						if randf() < 0.35:
+					if z.global_position.distance_to(fpos) < 2.05:
+						z.apply_damage(3.6, (z.global_position - fpos).normalized(), false, false)
+						if randf() < 0.22:
 							z.show_floating_text("FOGO!", Color(1.0, 0.48, 0.12))
 			if float(f["life"]) > 0.0:
 				alive_fires.append(f)
 			elif is_instance_valid(f["node"]):
 				(f["node"] as Node).queue_free()
 		fires = alive_fires
+
+		# Fogueira aquece e seca o sobrevivente no frio/chuva!
+		if near_campfire and is_instance_valid(stats):
+			stats.wetness = maxf(0.0, stats.wetness - dt_f * 9.0)
+			stats.body_temp = lerpf(stats.body_temp, 37.1, dt_f * 0.25)
+
+
+func is_near_fire(pos: Vector3, radius: float = 4.5) -> bool:
+	for f in fires:
+		if pos.distance_to(f["pos"]) <= radius:
+			return true
+	return false
 
 
 func get_corpse_nausea_at(pos: Vector3) -> float:
@@ -128,6 +164,7 @@ func damage_barricade(door_idx: int) -> bool:
 	if not barricade_nodes.is_empty():
 		var last: Node3D = barricade_nodes.pop_back()
 		if is_instance_valid(last):
+			_spawn_wood_splinters(last.global_position)
 			last.queue_free()
 	if has_node("/root/PZAudio"):
 		get_node("/root/PZAudio").play_sfx("door_break", -5.0)
@@ -166,7 +203,28 @@ func _trigger_random_meta_event() -> void:
 		world_toast.emit("Grito distante ecoou pela vizinhança...")
 
 
-# === AÇÕES DE BASE 3D, CRAFTING E SOBREVIVÊNCIA ===
+# Encontra posição limpa sem sobrepor fogueira/barril/cova/varanda
+func _find_clear_ground_pos(base_pos: Vector3, min_sep: float = 1.45) -> Vector3:
+	var cand := Vector3(base_pos.x, 0.0, base_pos.z)
+	for attempt in range(8):
+		var blocked := false
+		for f in fires:
+			if cand.distance_to(f["pos"]) < min_sep:
+				blocked = true
+				break
+		if not blocked:
+			for rc in rain_collectors:
+				if cand.distance_to(rc["pos"]) < min_sep:
+					blocked = true
+					break
+		if not blocked:
+			return cand
+		var ang := float(attempt) * 0.92 + 0.5
+		cand = Vector3(base_pos.x + cos(ang) * (min_sep + 0.3), 0.0, base_pos.z + sin(ang) * (min_sep + 0.3))
+	return cand
+
+
+# === AÇÕES DE BASE 3D ARTÍSTICA, CRAFTING E SOBREVIVÊNCIA ===
 func craft_or_action(action_id: String) -> void:
 	match action_id:
 		"barricade":
@@ -175,9 +233,15 @@ func craft_or_action(action_id: String) -> void:
 				return
 			stats.inventory["plank"] = int(stats.inventory["plank"]) - 1
 			stats.inventory["nails"] = int(stats.inventory["nails"]) - 1
+			# Fecha a porta automaticamente ao pregar barricada para não atravessar a folha aberta!
+			if not world_builder.interactive_doors.is_empty():
+				var front_door: Dictionary = world_builder.interactive_doors[0]
+				if bool(front_door.get("is_open", false)):
+					world_builder.toggle_door(front_door)
 			var bi := int(barricades.get(0, 0)) + 1
 			barricades[0] = bi
 			_spawn_barricade_plank(bi)
+			prop_built_net.emit("barricade", Vector3(-6.34, 0.0, -3.80), bi)
 			stats.add_xp("carpentry", 14.0)
 			if has_node("/root/PZAudio"):
 				get_node("/root/PZAudio").play_sfx("hammer", -5.0, 0.10)
@@ -203,7 +267,8 @@ func craft_or_action(action_id: String) -> void:
 			stats.inventory["ripped_sheet"] = int(stats.inventory.get("ripped_sheet", 0)) - 2
 			stats.inventory["sheet_rope"] = int(stats.inventory.get("sheet_rope", 0)) + 1
 			_spawn_sheet_rope()
-			world_toast.emit("Corda de Lençol pendurada na janela!")
+			prop_built_net.emit("sheet_rope", Vector3(-8.40, 2.35, -1.16), 0)
+			world_toast.emit("Corda de Lençol com nós pendurada na janela!")
 		"sterilize":
 			if int(stats.inventory.get("bandage", 0)) < 1 or int(stats.inventory.get("alcohol", 0)) < 1:
 				world_toast.emit("Precisa de 1 Bandagem + 1 Álcool!")
@@ -227,22 +292,28 @@ func craft_or_action(action_id: String) -> void:
 			if int(stats.inventory.get("tainted_water", 0)) <= 0:
 				world_toast.emit("Você não tem Água Contaminada para ferver.")
 				return
+			var has_heat := is_near_fire(player.global_position, 5.5) or world_builder.grid_power_on or world_builder.generator_running
+			if not has_heat:
+				world_toast.emit("Sem calor! Acenda uma Fogueira perto ou ligue o Gerador para ferver!")
+				return
 			stats.inventory["tainted_water"] = int(stats.inventory["tainted_water"]) - 1
 			stats.inventory["water"] = int(stats.inventory["water"]) + 1
 			stats.add_xp("cooking", 8.0)
-			world_toast.emit("Ferveu água! Agora está limpa e segura!")
+			world_toast.emit("Ferveu água na panela! Agora está limpa e segura!")
 		"rain_collector":
 			if int(stats.inventory.get("plank", 0)) < 2:
 				world_toast.emit("Precisa de 2 Tábuas!")
 				return
 			stats.inventory["plank"] = int(stats.inventory["plank"]) - 2
-			var bpos := player.global_position + player._facing_dir * 1.35
+			var raw_pos := player.global_position + player._facing_dir * 1.65 + Vector3(0.45, 0.0, 0.35)
+			var bpos := _find_clear_ground_pos(raw_pos, 1.45)
 			var bnode := _spawn_rain_barrel(bpos)
-			rain_collectors.append({"pos": bpos, "water": 25.0, "node": bnode})
+			rain_collectors.append({"pos": bpos, "water": 38.0, "node": bnode})
+			prop_built_net.emit("rain_collector", bpos, 0)
 			stats.add_xp("carpentry", 20.0)
 			if has_node("/root/PZAudio"):
 				get_node("/root/PZAudio").play_sfx("hammer", -6.0)
-			world_toast.emit("Barril Coletor 3D construído!")
+			world_toast.emit("Barril Coletor artesanal construído!")
 		"collect_rain":
 			stats.inventory["tainted_water"] = int(stats.inventory.get("tainted_water", 0)) + 1
 			world_toast.emit("Coletou Água de Chuva (Contaminada — ferva antes!)")
@@ -260,25 +331,30 @@ func craft_or_action(action_id: String) -> void:
 				return
 			stats.inventory["molotov"] = int(stats.inventory["molotov"]) - 1
 			var tpos := player.global_position + player._facing_dir * 4.5
-			spawn_fire(tpos, 12.0, false)
+			spawn_fire(tpos, 14.0, false)
+			prop_built_net.emit("molotov", tpos, 0)
 			if has_node("/root/PZAudio"):
 				get_node("/root/PZAudio").play_sfx("glass_break", -4.0)
 			broadcast_noise.emit(tpos, 16.0)
-			world_toast.emit("MOLOTOV lançado! Fogo espalhando!")
+			world_toast.emit("MOLOTOV lançado! Chamas se espalhando!")
 		"campfire":
-			spawn_fire(player.global_position + player._facing_dir * 1.85, 32.0, true)
-			world_toast.emit("Fogueira 3D acesa! (Ferve água e aquece no frio)")
+			var raw_c := player.global_position + player._facing_dir * 2.15 + Vector3(-0.35, 0.0, 0.25)
+			var cpos := _find_clear_ground_pos(raw_c, 1.65)
+			spawn_fire(cpos, 48.0, true)
+			prop_built_net.emit("campfire", cpos, 0)
+			world_toast.emit("Fogueira com tripé e panela acesa! Aquece e ferve água.")
 		"farm":
 			crops_stage = (crops_stage + 1) % 4
+			_update_visual_crops(crops_stage)
+			prop_built_net.emit("farm", Vector3(-3.0, 0.0, 2.2), crops_stage)
 			if crops_stage == 3:
 				stats.inventory["berries"] = int(stats.inventory.get("berries", 0)) + 3
 				stats.add_xp("farming", 18.0)
-				crops_stage = 0
-				world_toast.emit("Colheita pronta! +3 Frutas Frescas!")
+				world_toast.emit("Tomates maduros prontos! +3 Vegetais Frescos colhidos!")
 			else:
 				stats.add_xp("farming", 6.0)
-				var st_names := ["Arado", "Plantado", "Regado"]
-				world_toast.emit("Horta: %s (use mais vezes até colher)" % st_names[crops_stage])
+				var st_names := ["Terra Arada", "Brotos Plantados", "Horta Regada (Crescendo)"]
+				world_toast.emit("Horta 3D: %s" % st_names[crops_stage])
 		"forage":
 			stats.add_xp("sneaking", 5.0)
 			if randf() < 0.55:
@@ -296,8 +372,12 @@ func craft_or_action(action_id: String) -> void:
 		"curtains":
 			curtains_closed = not curtains_closed
 			_toggle_visual_curtains(curtains_closed)
+			prop_built_net.emit("curtains", Vector3.ZERO, 1 if curtains_closed else 0)
 			world_toast.emit("Cortinas FECHADAS (zumbis não veem dentro!)" if curtains_closed else "Cortinas ABERTAS")
 		"watch_tv":
+			if not world_builder.grid_power_on and not world_builder.generator_running:
+				world_toast.emit("Sem energia elétrica para ligar a TV! (Ligue o Gerador)")
+				return
 			stats.add_xp("carpentry", 24.0)
 			stats.add_xp("cooking", 18.0)
 			stats.boredom = maxf(0.0, stats.boredom - 30.0)
@@ -307,18 +387,97 @@ func craft_or_action(action_id: String) -> void:
 				var cfg := get_node("/root/PZConfig")
 				cfg.safehouse_claimed = true
 				cfg.safehouse_owner = str(get_node("/root/NetManager").local_name) if has_node("/root/NetManager") else "Você"
+				prop_built_net.emit("safehouse", Vector3.ZERO, 1)
 				world_toast.emit("Safehouse reivindicada: Casa Inicial protegida!")
 		"bury_corpses":
 			var removed := 0
 			for z in world_builder.zombies:
 				if is_instance_valid(z) and z.visible and z.ai_state == ZomboidZombie.AIState.DEAD and z.global_position.distance_to(player.global_position) < 6.5:
-					_spawn_grave_mound(z.global_position)
+					var gpos := _find_clear_ground_pos(z.global_position, 1.35)
+					_spawn_grave_mound(gpos)
+					prop_built_net.emit("grave", gpos, 0)
 					z.visible = false
 					removed += 1
 			world_toast.emit("Enterrou %d cadáver(es) em cova(s)!" % removed if removed > 0 else "Nenhum cadáver morto perto (6.5m).")
 		"window_jump":
 			_perform_animated_vault()
 	stats.stats_changed.emit()
+
+
+# Sincronização remota de construções/props recebidas via Multiplayer Co-op!
+func apply_remote_build(kind: String, pos: Vector3, extra: int) -> void:
+	match kind:
+		"barricade":
+			barricades[0] = maxi(int(barricades.get(0, 0)), extra)
+			_spawn_barricade_plank(extra)
+		"campfire":
+			spawn_fire(pos, 48.0, true)
+		"molotov":
+			spawn_fire(pos, 14.0, false)
+		"rain_collector":
+			var bnode := _spawn_rain_barrel(pos)
+			rain_collectors.append({"pos": pos, "water": 38.0, "node": bnode})
+		"grave":
+			_spawn_grave_mound(pos)
+		"sheet_rope":
+			_spawn_sheet_rope()
+		"curtains":
+			curtains_closed = extra == 1
+			_toggle_visual_curtains(curtains_closed)
+		"farm":
+			crops_stage = extra
+			_update_visual_crops(crops_stage)
+		"safehouse":
+			if has_node("/root/PZConfig"):
+				get_node("/root/PZConfig").safehouse_claimed = extra == 1
+
+
+func get_world_snapshot() -> Dictionary:
+	var fire_arr: Array = []
+	for f in fires:
+		fire_arr.append({"x": f["pos"].x, "z": f["pos"].z, "camp": bool(f.get("is_campfire", true))})
+	var barrel_arr: Array = []
+	for rc in rain_collectors:
+		barrel_arr.append({"x": rc["pos"].x, "z": rc["pos"].z, "w": float(rc["water"])})
+	return {
+		"barricades": int(barricades.get(0, 0)),
+		"curtains": curtains_closed,
+		"crops": crops_stage,
+		"fires": fire_arr,
+		"barrels": barrel_arr,
+		"safehouse": has_node("/root/PZConfig") and bool(get_node("/root/PZConfig").safehouse_claimed),
+	}
+
+
+func apply_world_snapshot(snap: Dictionary) -> void:
+	var bcount := int(snap.get("barricades", 0))
+	while int(barricades.get(0, 0)) < bcount:
+		var next_b := int(barricades.get(0, 0)) + 1
+		barricades[0] = next_b
+		_spawn_barricade_plank(next_b)
+	if bool(snap.get("curtains", false)) != curtains_closed:
+		curtains_closed = bool(snap.get("curtains", false))
+		_toggle_visual_curtains(curtains_closed)
+	var cs := int(snap.get("crops", 0))
+	if cs != crops_stage:
+		crops_stage = cs
+		_update_visual_crops(crops_stage)
+	if bool(snap.get("safehouse", false)) and has_node("/root/PZConfig"):
+		get_node("/root/PZConfig").safehouse_claimed = true
+	for fd in snap.get("fires", []):
+		var fp := Vector3(float(fd["x"]), 0.0, float(fd["z"]))
+		if not is_near_fire(fp, 0.8):
+			spawn_fire(fp, 40.0, bool(fd.get("camp", true)))
+	for bd in snap.get("barrels", []):
+		var bp := Vector3(float(bd["x"]), 0.0, float(bd["z"]))
+		var exists := false
+		for rc in rain_collectors:
+			if rc["pos"].distance_to(bp) < 0.8:
+				exists = true
+				break
+		if not exists:
+			var bn := _spawn_rain_barrel(bp)
+			rain_collectors.append({"pos": bp, "water": float(bd.get("w", 38.0)), "node": bn})
 
 
 func _perform_animated_vault() -> void:
@@ -333,7 +492,9 @@ func _perform_animated_vault() -> void:
 		p.y += sin(t * PI) * 0.92
 		player.global_position = p
 	, 0.0, 1.0, 0.34)
-	if randf() < 0.24:
+	# Chance de tropeço / corte no vidro aumenta se estiver correndo exausto (#4, #95)
+	var risk := 0.18 + (0.20 if player.is_sprinting and stats.stamina < 30.0 else 0.0)
+	if randf() < risk:
 		stats.take_damage(10.0, "glass", "Pé D.")
 		if has_node("/root/PZAudio"):
 			get_node("/root/PZAudio").play_sfx("glass_break", -6.0)
@@ -342,131 +503,71 @@ func _perform_animated_vault() -> void:
 
 
 func _spawn_barricade_plank(slot: int) -> void:
-	var door_pos := Vector3(-6.34, 0.92 + float((slot - 1) % 4) * 0.34, -3.80)
-	var plank := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.08, 0.22, 1.54)
-	plank.mesh = bm
-	plank.material_override = PBRMaterials.make_pbr("wood_wall", Vector3(1.0, 1.0, 1.0), 0.55, 0.0, Color(0.84, 0.68, 0.44))
-	plank.position = door_pos
-	plank.rotation_degrees.x = -7.0 if (slot % 2 == 0) else 8.0
+	var door_pos := Vector3(-6.32, 0.0, -3.80)
+	var plank := PZArtModels.create_barricade_plank(door_pos, slot)
 	world_builder.add_child(plank)
 	barricade_nodes.append(plank)
 
 
+func _spawn_wood_splinters(pos: Vector3) -> void:
+	var wood_mat := PBRMaterials.make_pbr("wood_wall", Vector3.ONE, 0.6, 0.0, Color(0.80, 0.64, 0.42))
+	for _i in range(6):
+		var sp := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.03, 0.04, 0.24)
+		sp.mesh = bm
+		sp.material_override = wood_mat
+		sp.position = pos
+		world_builder.add_child(sp)
+		var dest := pos + Vector3(randf_range(-1.1, 1.1), 0.04 - pos.y, randf_range(-1.1, 1.1))
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(sp, "position", dest, 0.38)
+		tw.tween_property(sp, "rotation_degrees", Vector3(randf_range(-180, 180), randf_range(-180, 180), 0.0), 0.38)
+		tw.chain().tween_callback(sp.queue_free)
+
+
 func _spawn_sheet_rope() -> void:
-	var rope := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.14, 2.35, 0.08)
-	rope.mesh = bm
-	rope.material_override = PBRMaterials.make_solid(Color(0.88, 0.86, 0.80), 0.92)
-	rope.position = Vector3(-8.40, 1.25, -1.22)
+	var rope := PZArtModels.create_sheet_rope(Vector3(-8.40, 2.38, -1.16))
 	world_builder.add_child(rope)
+	sheet_ropes.append(rope)
 
 
 func _spawn_rain_barrel(pos: Vector3) -> Node3D:
-	var root_n := Node3D.new()
-	root_n.position = Vector3(pos.x, 0.0, pos.z)
-	var cyl := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.42
-	cm.bottom_radius = 0.38
-	cm.height = 0.92
-	cm.radial_segments = 14
-	cyl.mesh = cm
-	cyl.position = Vector3(0.0, 0.46, 0.0)
-	cyl.material_override = PBRMaterials.make_pbr("wood_wall", Vector3(1.4, 1.0, 1.4), 0.6, 0.0, Color(0.68, 0.54, 0.38))
-	root_n.add_child(cyl)
-	var water := MeshInstance3D.new()
-	var wm := CylinderMesh.new()
-	wm.top_radius = 0.36
-	wm.bottom_radius = 0.36
-	wm.height = 0.04
-	water.mesh = wm
-	water.position = Vector3(0.0, 0.86, 0.0)
-	water.material_override = PBRMaterials.make_solid(Color(0.24, 0.44, 0.52), 0.16, 0.1)
-	root_n.add_child(water)
-	world_builder.add_child(root_n)
-	return root_n
+	var b := PZArtModels.create_rain_barrel(pos)
+	world_builder.add_child(b)
+	return b
 
 
 func _spawn_grave_mound(pos: Vector3) -> void:
-	var g := Node3D.new()
-	g.position = Vector3(pos.x, 0.0, pos.z)
-	var mound := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.85, 0.18, 1.75)
-	mound.mesh = bm
-	mound.position = Vector3(0.0, 0.08, 0.0)
-	mound.material_override = PBRMaterials.make_pbr("farm_dirt", Vector3(1.0, 1.0, 1.0), 0.7, 0.0, Color(0.62, 0.48, 0.34))
-	g.add_child(mound)
-	# Cruz simples de madeira
-	var post := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.09, 0.78, 0.07)
-	post.mesh = pm
-	post.position = Vector3(0.0, 0.42, -0.78)
-	post.material_override = PBRMaterials.make_solid(Color(0.46, 0.34, 0.22), 0.88)
-	g.add_child(post)
-	var bar := MeshInstance3D.new()
-	var brm := BoxMesh.new()
-	brm.size = Vector3(0.44, 0.08, 0.07)
-	bar.mesh = brm
-	bar.position = Vector3(0.0, 0.56, -0.78)
-	bar.material_override = post.material_override
-	g.add_child(bar)
+	var g := PZArtModels.create_grave_mound(pos)
 	world_builder.add_child(g)
+	grave_nodes.append(g)
 
 
 func _toggle_visual_curtains(closed: bool) -> void:
 	if not is_instance_valid(_curtain_node):
-		_curtain_node = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.36, 1.38, 0.05)
-		_curtain_node.mesh = bm
-		_curtain_node.position = Vector3(-7.65, 1.72, -7.62)
-		_curtain_node.material_override = PBRMaterials.make_solid(Color(0.76, 0.68, 0.56), 0.94)
+		_curtain_node = PZArtModels.create_pleated_curtain(Vector3(-7.65, 1.72, -7.58))
 		world_builder.add_child(_curtain_node)
 	_curtain_node.visible = closed
 
 
+func _update_visual_crops(stage: int) -> void:
+	if is_instance_valid(crop_node):
+		crop_node.queue_free()
+	crop_node = PZArtModels.create_crop_cluster(Vector3(-1.4, 0.04, -3.6), stage)
+	world_builder.add_child(crop_node)
+
+
 func spawn_fire(pos: Vector3, life_sec: float, with_logs: bool = false) -> void:
-	var fire_node := Node3D.new()
-	fire_node.position = Vector3(pos.x, 0.04, pos.z)
-	if with_logs:
-		var log_mat := PBRMaterials.make_solid(Color(0.28, 0.18, 0.10), 0.92)
-		for ang in [0.0, 60.0, 120.0]:
-			var l := MeshInstance3D.new()
-			var lm := BoxMesh.new()
-			lm.size = Vector3(0.14, 0.12, 0.95)
-			l.mesh = lm
-			l.position = Vector3(0.0, 0.08, 0.0)
-			l.rotation_degrees.y = ang
-			l.material_override = log_mat
-			fire_node.add_child(l)
-	var mesh_i := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.06
-	cone.bottom_radius = 0.48
-	cone.height = 1.05
-	mesh_i.mesh = cone
-	mesh_i.position = Vector3(0.0, 0.52, 0.0)
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(1.0, 0.45, 0.08, 0.88)
-	fm.emission_enabled = true
-	fm.emission = Color(1.0, 0.42, 0.05)
-	fm.emission_energy_multiplier = 2.6
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mesh_i.material_override = fm
-	fire_node.add_child(mesh_i)
-
-	var fl := OmniLight3D.new()
-	fl.light_color = Color(1.0, 0.55, 0.16)
-	fl.light_energy = 2.8
-	fl.omni_range = 8.5
-	fl.position = Vector3(0.0, 0.72, 0.0)
-	fire_node.add_child(fl)
-
+	var built: Dictionary = PZArtModels.create_campfire(pos, true) if with_logs else PZArtModels.create_molotov_fire(pos)
+	var fire_node: Node3D = built["node"]
+	var fl: OmniLight3D = built["light"]
 	world_builder.add_child(fire_node)
-	fires.append({"pos": Vector3(pos.x, 0.0, pos.z), "life": life_sec, "node": fire_node, "light": fl})
+	fires.append({
+		"pos": Vector3(pos.x, 0.0, pos.z),
+		"life": life_sec,
+		"node": fire_node,
+		"light": fl,
+		"is_campfire": with_logs,
+	})

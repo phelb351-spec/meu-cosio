@@ -7,6 +7,7 @@ signal aim_toggled(active: bool)
 signal sprint_toggled(active: bool)
 signal crouch_toggled(active: bool)
 signal sit_pressed
+signal vault_pressed
 signal interact_pressed
 signal hotbar_item_pressed(item_id: String)
 
@@ -29,10 +30,84 @@ signal panel_requested
 signal speed_cycle_requested
 signal mute_toggled
 
+
+# === MOODLE VETORIAL ESTILO PROJECT ZOMBOID (SEM CAIXA DE TEXTO FEIA / SEM EMOJI QUEBRADO) ===
+class _PZMoodleBadge extends Control:
+	var icon_key: String = "OK"
+	var bg_col: Color = Color(0.22, 0.56, 0.28)
+
+	func _init(ikey: String, col: Color) -> void:
+		icon_key = ikey
+		bg_col = col
+		custom_minimum_size = Vector2(36, 36)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.46
+		# Sombra externa + medalhão duplo estilo PZ
+		draw_circle(c + Vector2(1.0, 2.0), r + 1.0, Color(0.0, 0.0, 0.0, 0.48))
+		draw_circle(c, r, bg_col)
+		draw_arc(c, r, 0.0, TAU, 28, Color(0.95, 0.94, 0.88, 0.92), 2.0)
+		draw_arc(c, r - 3.0, 0.0, TAU, 24, Color(0.05, 0.07, 0.06, 0.55), 1.2)
+
+		var fg := Color(0.98, 0.97, 0.92, 0.98)
+		match icon_key:
+			"OK":
+				# Escudo / Check limpo
+				draw_polyline(PackedVector2Array([
+					c + Vector2(-6.5, 0.5),
+					c + Vector2(-1.5, 5.5),
+					c + Vector2(7.0, -5.0),
+				]), fg, 2.6)
+			"SNG", "HP":
+				# Gota de sangue / cruz médica
+				draw_line(c + Vector2(0.0, -6.5), c + Vector2(0.0, 6.5), fg, 3.2)
+				draw_line(c + Vector2(-6.5, 0.0), c + Vector2(6.5, 0.0), fg, 3.2)
+			"SED":
+				# Gota d'água vetorial
+				var drop := PackedVector2Array([
+					c + Vector2(0.0, -7.5),
+					c + Vector2(5.5, 1.5),
+					c + Vector2(0.0, 7.0),
+					c + Vector2(-5.5, 1.5),
+				])
+				draw_colored_polygon(drop, fg)
+			"FOM":
+				# Garfo e faca minimalistas
+				draw_line(c + Vector2(-3.5, -6.5), c + Vector2(-3.5, 6.5), fg, 2.2)
+				draw_line(c + Vector2(3.5, -6.5), c + Vector2(3.5, 6.5), fg, 2.2)
+				draw_line(c + Vector2(-6.0, -6.5), c + Vector2(-1.0, -6.5), fg, 1.8)
+			"CAN":
+				# Raio de exaustão/fadiga
+				var bolt := PackedVector2Array([
+					c + Vector2(2.0, -7.5),
+					c + Vector2(-4.5, 1.0),
+					c + Vector2(0.5, 1.0),
+					c + Vector2(-2.0, 7.5),
+					c + Vector2(5.0, -1.0),
+					c + Vector2(0.0, -1.0),
+				])
+				draw_colored_polygon(bolt, fg)
+			"PAN", "STR":
+				# Exclamação de pânico
+				draw_line(c + Vector2(0.0, -7.0), c + Vector2(0.0, 2.0), fg, 3.2)
+				draw_circle(c + Vector2(0.0, 6.0), 2.0, fg)
+			"INF", "NAU":
+				# Biohazard / caveira minimalista
+				draw_circle(c + Vector2(0.0, -1.5), 5.0, fg)
+				draw_circle(c + Vector2(-2.0, -2.0), 1.4, bg_col)
+				draw_circle(c + Vector2(2.0, -2.0), 1.4, bg_col)
+				draw_rect(Rect2(c + Vector2(-3.0, 3.0), Vector2(6.0, 3.2)), fg, true)
+			_:
+				draw_string(ThemeDB.fallback_font, c + Vector2(-9.0, 4.0), icon_key.left(3), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, fg)
+
+
 @onready var joystick_area: Control = $HUDRoot/JoystickArea
 @onready var joystick_knob: Panel = $HUDRoot/JoystickArea/Knob
 
 # Top-Left PZ Sidebar
+@onready var left_sidebar: PanelContainer = $HUDRoot/LeftSidebar
 @onready var hp_bar: ProgressBar = $HUDRoot/LeftSidebar/VBox/HPBar
 @onready var stamina_bar: ProgressBar = $HUDRoot/LeftSidebar/VBox/StaminaBar
 @onready var state_label: Label = $HUDRoot/LeftSidebar/VBox/StateLabel
@@ -42,7 +117,8 @@ signal mute_toggled
 @onready var weather_btn: Button = $HUDRoot/LeftSidebar/VBox/LightRow/BtnWeather
 @onready var flashlight_btn: Button = $HUDRoot/LeftSidebar/VBox/LightRow/BtnFlashlight
 
-# Top-Right Digital Watch & Moodles (Foto 4!)
+# Top-Right Digital Watch & Moodles
+@onready var watch_panel: PanelContainer = $HUDRoot/WatchPanel
 @onready var watch_time_label: Label = $HUDRoot/WatchPanel/VBox/TimeLabel
 @onready var watch_meta_label: Label = $HUDRoot/WatchPanel/VBox/MetaLabel
 @onready var btn_zoom_out: Button = $HUDRoot/WatchPanel/VBox/ZoomRow/BtnZoomOut
@@ -85,12 +161,14 @@ var _joy_touch_id: int = -1
 var _joy_active_mouse: bool = false
 var _joy_max_radius: float = 40.0
 var _toast_timer: float = 0.0
+var _minimap: ZomboidMinimap = null
+var _coop_pill: PanelContainer = null
+var _coop_lbl: Label = null
 
 
 func _ready() -> void:
 	joystick_area.gui_input.connect(_on_joystick_gui_input)
 
-	# Controles a pé
 	btn_attack.pressed.connect(func() -> void: attack_pressed.emit())
 	btn_shove.pressed.connect(func() -> void: shove_pressed.emit())
 	btn_aim.toggled.connect(func(v: bool) -> void: aim_toggled.emit(v))
@@ -98,7 +176,6 @@ func _ready() -> void:
 	btn_crouch.toggled.connect(func(v: bool) -> void: crouch_toggled.emit(v))
 	btn_sit.pressed.connect(func() -> void: sit_pressed.emit())
 
-	# Controles dirigindo
 	btn_gas.button_down.connect(func() -> void: drive_gas_changed.emit(true))
 	btn_gas.button_up.connect(func() -> void: drive_gas_changed.emit(false))
 	btn_brake.button_down.connect(func() -> void: drive_brake_changed.emit(true))
@@ -107,7 +184,6 @@ func _ready() -> void:
 	btn_horn.pressed.connect(func() -> void: drive_horn_pressed.emit())
 	btn_exit_car.pressed.connect(func() -> void: drive_exit_pressed.emit())
 
-	# Interação / Hotbar / Toolbar PZ
 	context_btn.pressed.connect(func() -> void: interact_pressed.emit())
 	btn_hb_bandage.pressed.connect(func() -> void: hotbar_item_pressed.emit("bandage"))
 	btn_hb_food.pressed.connect(func() -> void: hotbar_item_pressed.emit("food"))
@@ -127,13 +203,64 @@ func _ready() -> void:
 	set_driving_mode(false)
 	_reset_knob()
 	_mount_minimap()
+	_apply_hud_art_theme()
 
 
-var _minimap: ZomboidMinimap = null
+func _make_glass_style(bg: Color, border: Color, left_w: int = 2, radius: int = 5) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_width_left = left_w
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_color = border
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+	sb.shadow_size = 6
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	return sb
+
+
+func _apply_hud_art_theme() -> void:
+	# Skin tático translúcido coeso em toda a HUD!
+	left_sidebar.add_theme_stylebox_override("panel", _make_glass_style(Color(0.045, 0.056, 0.052, 0.84), Color(0.68, 0.24, 0.20, 0.85), 3, 6))
+	watch_panel.add_theme_stylebox_override("panel", _make_glass_style(Color(0.032, 0.050, 0.058, 0.92), Color(0.32, 0.70, 0.78, 0.85), 2, 6))
+	toast_panel.add_theme_stylebox_override("panel", _make_glass_style(Color(0.05, 0.06, 0.055, 0.92), Color(0.90, 0.72, 0.26, 0.92), 3, 5))
+	hotbar_panel.add_theme_stylebox_override("panel", _make_glass_style(Color(0.045, 0.055, 0.052, 0.86), Color(0.42, 0.50, 0.44, 0.78), 2, 6))
+	car_dash_panel.add_theme_stylebox_override("panel", _make_glass_style(Color(0.035, 0.052, 0.062, 0.92), Color(0.86, 0.62, 0.20, 0.88), 3, 6))
+
+	# Contexto [E] destacado com brilho âmbar
+	var ctx_sb := _make_glass_style(Color(0.14, 0.11, 0.06, 0.94), Color(0.95, 0.68, 0.22, 0.96), 3, 12)
+	context_btn.add_theme_stylebox_override("normal", ctx_sb)
+	context_btn.add_theme_stylebox_override("hover", ctx_sb)
+	context_btn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.78))
+
+	# Hotbar com faixas de cor por tipo de item
+	btn_hb_bandage.add_theme_stylebox_override("normal", _make_glass_style(Color(0.14, 0.07, 0.07, 0.88), Color(0.88, 0.28, 0.24), 3, 4))
+	btn_hb_food.add_theme_stylebox_override("normal", _make_glass_style(Color(0.14, 0.11, 0.06, 0.88), Color(0.90, 0.66, 0.20), 3, 4))
+	btn_hb_water.add_theme_stylebox_override("normal", _make_glass_style(Color(0.06, 0.12, 0.15, 0.88), Color(0.28, 0.72, 0.92), 3, 4))
+	btn_hb_fuel.add_theme_stylebox_override("normal", _make_glass_style(Color(0.15, 0.09, 0.05, 0.88), Color(0.92, 0.46, 0.16), 3, 4))
+
+	# Botão compacto PULAR [V] no FootCluster para celulares!
+	var btn_vault := Button.new()
+	btn_vault.name = "BtnVault"
+	btn_vault.text = "PULAR"
+	btn_vault.position = Vector2(68.0, -14.0)
+	btn_vault.size = Vector2(60.0, 36.0)
+	btn_vault.focus_mode = Control.FOCUS_NONE
+	btn_vault.add_theme_font_size_override("font_size", 9)
+	btn_vault.add_theme_stylebox_override("normal", _make_glass_style(Color(0.08, 0.12, 0.10, 0.84), Color(0.46, 0.78, 0.56), 2, 6))
+	btn_vault.pressed.connect(func() -> void: vault_pressed.emit())
+	foot_cluster.add_child(btn_vault)
 
 
 func _mount_minimap() -> void:
-	# Minimapa pergaminho estilo Project Zomboid (89zxyi.png) compacto no canto direito acima dos botões!
 	_minimap = ZomboidMinimap.new()
 	_minimap.name = "PZMinimap"
 	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,130 +268,76 @@ func _mount_minimap() -> void:
 	_minimap.anchor_top = 1.0
 	_minimap.anchor_right = 1.0
 	_minimap.anchor_bottom = 1.0
-	_minimap.offset_left = -126.0
-	_minimap.offset_top = -258.0
+	_minimap.offset_left = -132.0
+	_minimap.offset_top = -270.0
 	_minimap.offset_right = -10.0
-	_minimap.offset_bottom = -142.0
+	_minimap.offset_bottom = -148.0
 	$HUDRoot.add_child(_minimap)
 
-	var menu_btn := Button.new()
-	menu_btn.name = "BtnPauseMenu"
-	menu_btn.text = "☰ MENU"
-	menu_btn.anchor_left = 1.0
-	menu_btn.anchor_top = 0.0
-	menu_btn.anchor_right = 1.0
-	menu_btn.anchor_bottom = 0.0
-	menu_btn.offset_left = -224.0
-	menu_btn.offset_top = 10.0
-	menu_btn.offset_right = -134.0
-	menu_btn.offset_bottom = 44.0
-	menu_btn.add_theme_font_size_override("font_size", 13)
-	var msb := StyleBoxFlat.new()
-	msb.bg_color = Color(0.10, 0.12, 0.10, 0.88)
-	msb.border_width_left = 1
-	msb.border_width_top = 1
-	msb.border_width_right = 1
-	msb.border_width_bottom = 1
-	msb.border_color = Color(0.68, 0.24, 0.20, 0.90)
-	msb.corner_radius_top_left = 4
-	msb.corner_radius_top_right = 4
-	msb.corner_radius_bottom_right = 4
-	msb.corner_radius_bottom_left = 4
-	menu_btn.add_theme_stylebox_override("normal", msb)
-	menu_btn.pressed.connect(func() -> void: menu_pressed.emit())
-	$HUDRoot.add_child(menu_btn)
+	var top_buttons := [
+		["BtnPauseMenu", "☰ MENU", -224.0, -138.0, Color(0.86, 0.28, 0.22), func() -> void: menu_pressed.emit()],
+		["BtnShout", "GRITAR", -306.0, -230.0, Color(0.90, 0.68, 0.22), func() -> void: shout_pressed.emit()],
+		["BtnReload", "REC [R]", -388.0, -312.0, Color(0.42, 0.78, 0.46), func() -> void: reload_pressed.emit()],
+		["BtnPanels", "SOBREV.", -474.0, -394.0, Color(0.36, 0.74, 0.94), func() -> void: panel_requested.emit()],
+		["BtnSpeed", "1x", -524.0, -480.0, Color(0.68, 0.72, 0.64), func() -> void: speed_cycle_requested.emit()],
+		["BtnMute", "SOM", -578.0, -530.0, Color(0.68, 0.72, 0.64), func() -> void: mute_toggled.emit()],
+	]
+	for spec in top_buttons:
+		var b := Button.new()
+		b.name = spec[0]
+		b.text = spec[1]
+		b.anchor_left = 1.0
+		b.anchor_top = 0.0
+		b.anchor_right = 1.0
+		b.anchor_bottom = 0.0
+		b.offset_left = float(spec[2])
+		b.offset_top = 10.0
+		b.offset_right = float(spec[3])
+		b.offset_bottom = 42.0
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 11)
+		var sb := _make_glass_style(Color(0.055, 0.070, 0.065, 0.88), spec[4], 2, 5)
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		b.add_theme_stylebox_override("normal", sb)
+		var hov := sb.duplicate() as StyleBoxFlat
+		hov.bg_color = Color(0.14, 0.18, 0.16, 0.96)
+		b.add_theme_stylebox_override("hover", hov)
+		b.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
+		b.pressed.connect(spec[5])
+		$HUDRoot.add_child(b)
 
-	# Botões extras PZ compactos (Gritar Q / Recarregar R)
-	var shout_btn := Button.new()
-	shout_btn.name = "BtnShout"
-	shout_btn.text = "GRITAR"
-	shout_btn.anchor_left = 1.0
-	shout_btn.anchor_top = 0.0
-	shout_btn.anchor_right = 1.0
-	shout_btn.anchor_bottom = 0.0
-	shout_btn.offset_left = -306.0
-	shout_btn.offset_top = 10.0
-	shout_btn.offset_right = -232.0
-	shout_btn.offset_bottom = 44.0
-	shout_btn.add_theme_font_size_override("font_size", 12)
-	var ssb := msb.duplicate() as StyleBoxFlat
-	ssb.border_color = Color(0.84, 0.64, 0.22, 0.90)
-	shout_btn.add_theme_stylebox_override("normal", ssb)
-	shout_btn.pressed.connect(func() -> void: shout_pressed.emit())
-	$HUDRoot.add_child(shout_btn)
-
-	var reload_btn := Button.new()
-	reload_btn.name = "BtnReload"
-	reload_btn.text = "REC [R]"
-	reload_btn.anchor_left = 1.0
-	reload_btn.anchor_top = 0.0
-	reload_btn.anchor_right = 1.0
-	reload_btn.anchor_bottom = 0.0
-	reload_btn.offset_left = -388.0
-	reload_btn.offset_top = 10.0
-	reload_btn.offset_right = -314.0
-	reload_btn.offset_bottom = 44.0
-	reload_btn.add_theme_font_size_override("font_size", 12)
-	var rsb := msb.duplicate() as StyleBoxFlat
-	rsb.border_color = Color(0.45, 0.72, 0.45, 0.90)
-	reload_btn.add_theme_stylebox_override("normal", rsb)
-	reload_btn.pressed.connect(func() -> void: reload_pressed.emit())
-	$HUDRoot.add_child(reload_btn)
-
-	var panels_btn := Button.new()
-	panels_btn.name = "BtnPanels"
-	panels_btn.text = "SOBREV."
-	panels_btn.anchor_left = 1.0
-	panels_btn.anchor_top = 0.0
-	panels_btn.anchor_right = 1.0
-	panels_btn.anchor_bottom = 0.0
-	panels_btn.offset_left = -472.0
-	panels_btn.offset_top = 10.0
-	panels_btn.offset_right = -396.0
-	panels_btn.offset_bottom = 44.0
-	panels_btn.add_theme_font_size_override("font_size", 12)
-	var psb := msb.duplicate() as StyleBoxFlat
-	psb.border_color = Color(0.55, 0.72, 0.90, 0.90)
-	panels_btn.add_theme_stylebox_override("normal", psb)
-	panels_btn.pressed.connect(func() -> void: panel_requested.emit())
-	$HUDRoot.add_child(panels_btn)
-
-	var speed_btn := Button.new()
-	speed_btn.name = "BtnSpeed"
-	speed_btn.text = "1x"
-	speed_btn.anchor_left = 1.0
-	speed_btn.anchor_top = 0.0
-	speed_btn.anchor_right = 1.0
-	speed_btn.anchor_bottom = 0.0
-	speed_btn.offset_left = -522.0
-	speed_btn.offset_top = 10.0
-	speed_btn.offset_right = -480.0
-	speed_btn.offset_bottom = 44.0
-	speed_btn.add_theme_font_size_override("font_size", 12)
-	speed_btn.add_theme_stylebox_override("normal", msb)
-	speed_btn.pressed.connect(func() -> void: speed_cycle_requested.emit())
-	$HUDRoot.add_child(speed_btn)
-
-	var mute_btn := Button.new()
-	mute_btn.name = "BtnMute"
-	mute_btn.text = "SOM"
-	mute_btn.anchor_left = 1.0
-	mute_btn.anchor_top = 0.0
-	mute_btn.anchor_right = 1.0
-	mute_btn.anchor_bottom = 0.0
-	mute_btn.offset_left = -576.0
-	mute_btn.offset_top = 10.0
-	mute_btn.offset_right = -530.0
-	mute_btn.offset_bottom = 44.0
-	mute_btn.add_theme_font_size_override("font_size", 12)
-	mute_btn.add_theme_stylebox_override("normal", msb)
-	mute_btn.pressed.connect(func() -> void: mute_toggled.emit())
-	$HUDRoot.add_child(mute_btn)
+	# Badge discreto de Co-op Online (aparece automaticamente no multiplayer!)
+	_coop_pill = PanelContainer.new()
+	_coop_pill.visible = false
+	_coop_pill.anchor_left = 0.0
+	_coop_pill.anchor_top = 0.0
+	_coop_pill.offset_left = 10.0
+	_coop_pill.offset_top = 154.0
+	_coop_pill.offset_right = 178.0
+	_coop_pill.offset_bottom = 178.0
+	_coop_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coop_pill.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.10, 0.13, 0.88), Color(0.28, 0.80, 0.94), 3, 4))
+	_coop_lbl = Label.new()
+	_coop_lbl.text = "CO-OP ONLINE"
+	_coop_lbl.add_theme_font_size_override("font_size", 10)
+	_coop_lbl.add_theme_color_override("font_color", Color(0.74, 0.96, 1.0))
+	_coop_pill.add_child(_coop_lbl)
+	$HUDRoot.add_child(_coop_pill)
 
 
-func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:
+func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3], teammates: Array[Dictionary] = []) -> void:
 	if is_instance_valid(_minimap):
-		_minimap.update_radar(p_pos, p_dir, v_pos, z_pos)
+		_minimap.update_radar(p_pos, p_dir, v_pos, z_pos, teammates)
+
+
+func update_coop_badge(is_online: bool, summary_txt: String) -> void:
+	if is_instance_valid(_coop_pill):
+		_coop_pill.visible = is_online
+		if is_online and is_instance_valid(_coop_lbl):
+			_coop_lbl.text = summary_txt
 
 
 func _process(delta: float) -> void:
@@ -298,7 +371,7 @@ func set_context_prompt(text: String) -> void:
 func show_toast(msg: String) -> void:
 	toast_label.text = msg
 	toast_panel.visible = true
-	_toast_timer = 2.6
+	_toast_timer = 2.8
 
 
 func update_survival_ui(stats: SurvivalStats) -> void:
@@ -316,28 +389,7 @@ func update_survival_ui(stats: SurvivalStats) -> void:
 		child.queue_free()
 
 	for m in stats.get_active_moodles():
-		var badge := PanelContainer.new()
-		badge.custom_minimum_size = Vector2(32, 32)
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = m["color"]
-		sb.border_width_left = 1
-		sb.border_width_top = 1
-		sb.border_width_right = 1
-		sb.border_width_bottom = 1
-		sb.border_color = Color(0.92, 0.92, 0.88, 0.85)
-		sb.corner_radius_top_left = 16
-		sb.corner_radius_top_right = 16
-		sb.corner_radius_bottom_right = 16
-		sb.corner_radius_bottom_left = 16
-		badge.add_theme_stylebox_override("panel", sb)
-
-		var lbl := Label.new()
-		lbl.text = m["icon"]
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 11)
-		badge.add_child(lbl)
+		var badge := _PZMoodleBadge.new(str(m["icon"]), m["color"])
 		moodles_box.add_child(badge)
 
 

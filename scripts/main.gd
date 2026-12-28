@@ -44,6 +44,8 @@ var _speed_modes: Array[float] = [1.0, 2.0, 3.0]
 var _speed_idx: int = 0
 var _nearby_corpse: ZomboidZombie = null
 var _door_bash_timer: float = 0.0
+var _vehicle_sync_timer: float = 0.0
+var _blood_splatters: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -66,16 +68,22 @@ func _ready() -> void:
 	survival_stats.status_message.connect(touch_controls.show_toast)
 	survival_stats.player_died.connect(_on_player_died)
 
-	# Sistemas PZ de mundo, base, clima, eventos meta, fogo e horta
+	# Sistemas PZ de mundo, base 3D artística, clima, eventos meta, fogo e horta
 	pz_systems = PZSystems.new()
 	pz_systems.name = "PZSystems"
 	add_child(pz_systems)
 	pz_systems.setup(player, survival_stats, world_builder)
 	pz_systems.world_toast.connect(touch_controls.show_toast)
 	pz_systems.broadcast_noise.connect(_broadcast_noise)
+	pz_systems.prop_built_net.connect(func(kind: String, pos: Vector3, extra: int) -> void:
+		if has_node("/root/NetManager"):
+			get_node("/root/NetManager").send_prop_built(kind, pos, extra)
+	)
 
 	# Conectar veículos e zumbis do mundo
-	for car in world_builder.vehicles:
+	for ci in range(world_builder.vehicles.size()):
+		var car: ZomboidVehicle = world_builder.vehicles[ci]
+		car.net_id = ci
 		car.noise_emitted.connect(_broadcast_noise)
 		car.vehicle_impact.connect(func(f: float) -> void:
 			camera_rig.add_shake(0.18 * f)
@@ -122,16 +130,26 @@ func _ready() -> void:
 		"looted": false,
 	})
 
-	# Painel unificado PZ (Corpo / Mochila / Criar & Base / Mapa / Rede & Chat)
+	# Painel unificado PZ v12 (Diagramas Corpo/Carro + Mochila + Criar/Base + Mapa + Rede/Rádio)
 	pz_panels = PZPanels.new()
 	pz_panels.name = "PZPanels"
 	add_child(pz_panels)
-	pz_panels.setup(survival_stats, pz_systems, player, func() -> ZomboidVehicle:
-		return _active_vehicle if _active_vehicle != null else _nearby_vehicle
+	pz_panels.setup(
+		survival_stats,
+		pz_systems,
+		player,
+		func() -> ZomboidVehicle:
+			return _active_vehicle if _active_vehicle != null else _nearby_vehicle,
+		func() -> Dictionary:
+			return _collect_radar_data()
 	)
 	pz_panels.chat_sent.connect(func(mode: String, msg: String) -> void:
-		var r := 6.0 if mode == "Sussurrar" else (26.0 if mode == "Gritar" else 13.0)
-		_broadcast_noise(player.global_position, r)
+		if mode != "Rádio":
+			var r := 6.0 if mode == "Sussurrar" else (26.0 if mode == "Gritar" else 13.0)
+			_broadcast_noise(player.global_position, r)
+		if has_node("/root/NetManager"):
+			get_node("/root/NetManager").send_chat(mode, msg, player.global_position)
+		_spawn_floating_speech(player.global_position + Vector3(0.0, 2.2, 0.0), msg, Color(0.78, 0.94, 0.98) if mode == "Rádio" else Color(0.98, 0.94, 0.72))
 		touch_controls.show_toast("[%s] %s" % [mode, msg])
 	)
 
@@ -143,6 +161,10 @@ func _ready() -> void:
 	touch_controls.sprint_toggled.connect(player.set_virtual_sprint)
 	touch_controls.crouch_toggled.connect(_on_crouch_toggled)
 	touch_controls.sit_pressed.connect(player.toggle_sit)
+	touch_controls.vault_pressed.connect(func() -> void:
+		if is_instance_valid(pz_systems) and _active_vehicle == null:
+			pz_systems.craft_or_action("window_jump")
+	)
 	touch_controls.interact_pressed.connect(_handle_interact)
 	touch_controls.hotbar_item_pressed.connect(_on_hotbar_item)
 
@@ -173,9 +195,11 @@ func _ready() -> void:
 	set_weather_mode(initial_weather)
 	_on_stats_changed()
 	if has_node("/root/NetManager") and get_node("/root/NetManager").is_online:
-		touch_controls.show_toast("Co-op ativo: %s" % get_node("/root/NetManager").get_connection_summary())
+		var nm_now := get_node("/root/NetManager")
+		touch_controls.update_coop_badge(true, nm_now.get_connection_summary())
+		touch_controls.show_toast("Co-op ativo: %s" % nm_now.get_connection_summary())
 	else:
-		touch_controls.show_toast("v10 ativo! Abra SOBREV. para Corpo, Mochila, Criar/Base, Mapa e Chat!")
+		touch_controls.show_toast("v12 ativo! Fogueira viva, props 3D, diagramas Corpo/Carro e Co-op LAN!")
 
 
 func _notification(what: int) -> void:
@@ -385,8 +409,17 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(c):
 			v_positions.append(c.global_position)
 
+	var tm_list: Array[Dictionary] = []
+	for pid in _remote_players:
+		var rp_m: Dictionary = _remote_players[pid]
+		if is_instance_valid(rp_m["root"]):
+			tm_list.append({
+				"pos": (rp_m["root"] as Node3D).global_position,
+				"name": str((rp_m["last_state"] as Dictionary).get("name", "Amigo")),
+			})
+
 	var look_dir := _active_vehicle.get_forward_dir() if _active_vehicle != null else player._facing_dir
-	touch_controls.update_minimap(focus_pos, look_dir, v_positions, z_positions)
+	touch_controls.update_minimap(focus_pos, look_dir, v_positions, z_positions, tm_list)
 
 	var is_raining := _weather_mode == WeatherMode.RAINY_NIGHT_FOG or _weather_mode == WeatherMode.BLACKOUT_NIGHT
 	var is_inside := _active_vehicle == null and world_builder.is_player_inside_house(focus_pos)
@@ -1114,24 +1147,73 @@ func _trigger_hitstop(duration: float) -> void:
 
 
 func _spawn_blood_burst(pos: Vector3, dir: Vector3) -> void:
-	for _i in range(5):
+	# Mancha de sangue orgânica no chão (esculpida via PZArtModels, limitada a 28 para FPS mobile!)
+	var splat := PZArtModels.create_blood_splatter(pos + dir * 0.35)
+	world_builder.add_child(splat)
+	_blood_splatters.append(splat)
+	if _blood_splatters.size() > 28:
+		var old_s: MeshInstance3D = _blood_splatters.pop_front()
+		if is_instance_valid(old_s):
+			old_s.queue_free()
+
+	for _i in range(6):
 		var drop := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.08, 0.08, 0.08)
+		var sm := SphereMesh.new()
+		sm.radius = randf_range(0.032, 0.056)
+		sm.height = sm.radius * 2.0
+		sm.radial_segments = 6
+		sm.rings = 4
 		drop.mesh = sm
+		drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var dm := StandardMaterial3D.new()
-		dm.albedo_color = Color(0.58, 0.04, 0.04)
-		dm.roughness = 0.4
+		dm.albedo_color = Color(0.52, 0.03, 0.03)
+		dm.roughness = 0.28
 		drop.material_override = dm
 		drop.global_position = pos
 		add_child(drop)
-		var spread := Vector3(randf_range(-0.9, 0.9), randf_range(0.5, 1.5), randf_range(-0.9, 0.9))
+		var spread := Vector3(randf_range(-0.9, 0.9), randf_range(0.4, 1.3), randf_range(-0.9, 0.9))
 		var target := pos + (dir * randf_range(0.5, 1.4) + spread) * 0.65
 		target.y = 0.03
 		var tw := create_tween()
 		tw.tween_property(drop, "global_position", target, 0.24)
-		tw.tween_property(drop, "scale", Vector3(0.1, 0.1, 0.1), 0.35)
+		tw.tween_property(drop, "scale", Vector3(1.5, 0.12, 1.5), 0.30)
 		tw.tween_callback(drop.queue_free)
+
+
+func _spawn_floating_speech(pos: Vector3, txt: String, col: Color) -> void:
+	var lbl := Label3D.new()
+	lbl.text = txt
+	lbl.font_size = 30
+	lbl.modulate = col
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.position = pos
+	add_child(lbl)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "position:y", pos.y + 0.75, 2.0)
+	tw.tween_property(lbl, "modulate:a", 0.0, 2.0)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+func _collect_radar_data() -> Dictionary:
+	var v_positions: Array[Vector3] = []
+	for c in world_builder.vehicles:
+		if is_instance_valid(c):
+			v_positions.append(c.global_position)
+	var z_positions: Array[Vector3] = []
+	for z in world_builder.zombies:
+		if is_instance_valid(z) and z.ai_state != ZomboidZombie.AIState.DEAD:
+			z_positions.append(z.global_position)
+	var tm_list: Array[Dictionary] = []
+	for pid in _remote_players:
+		var rp_m: Dictionary = _remote_players[pid]
+		if is_instance_valid(rp_m["root"]):
+			tm_list.append({
+				"pos": (rp_m["root"] as Node3D).global_position,
+				"name": str((rp_m["last_state"] as Dictionary).get("name", "Amigo")),
+			})
+	return {"vehicles": v_positions, "zombies": z_positions, "teammates": tm_list}
 
 
 func _spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
@@ -1175,32 +1257,53 @@ func _build_death_screen() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.10, 0.02, 0.02, 0.86)
+	bg.color = Color(0.07, 0.015, 0.015, 0.88)
 	_death_layer.add_child(bg)
 
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_death_layer.add_child(cc)
 
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(460, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.045, 0.045, 0.96)
+	sb.border_width_left = 2
+	sb.border_width_top = 4
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(0.84, 0.18, 0.16, 0.96)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	sb.corner_radius_bottom_right = 8
+	sb.corner_radius_bottom_left = 8
+	sb.content_margin_left = 30
+	sb.content_margin_right = 30
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
+
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
-	cc.add_child(vb)
+	card.add_child(vb)
 
 	var t := Label.new()
-	t.text = "VOCÊ MORREU"
+	t.text = "ESTA FOI A HISTÓRIA DE COMO VOCÊ MORREU."
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 46)
-	t.add_theme_color_override("font_color", Color(0.95, 0.22, 0.18))
+	t.add_theme_font_size_override("font_size", 26)
+	t.add_theme_color_override("font_color", Color(0.95, 0.24, 0.18))
 	vb.add_child(t)
 
 	var info := Label.new()
 	info.name = "DeathSummary"
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.add_theme_font_size_override("font_size", 20)
-	info.add_theme_color_override("font_color", Color(0.92, 0.90, 0.84))
+	info.add_theme_font_size_override("font_size", 16)
+	info.add_theme_color_override("font_color", Color(0.90, 0.88, 0.80))
 	vb.add_child(info)
 
-	var btn_retry := _make_pause_btn("RECOMEÇAR", true)
+	var btn_retry := _make_pause_btn("RECOMEÇAR SOBREVIVÊNCIA", true)
 	btn_retry.pressed.connect(func() -> void:
 		get_tree().paused = false
 		Engine.time_scale = 1.0
@@ -1208,7 +1311,7 @@ func _build_death_screen() -> void:
 	)
 	vb.add_child(btn_retry)
 
-	var btn_menu := _make_pause_btn("VOLTAR AO MENU", false)
+	var btn_menu := _make_pause_btn("VOLTAR AO MENU PRINCIPAL", false)
 	btn_menu.pressed.connect(func() -> void:
 		get_tree().paused = false
 		Engine.time_scale = 1.0
@@ -1224,32 +1327,87 @@ func _on_player_died() -> void:
 	if is_instance_valid(_death_layer):
 		var lbl := _death_layer.find_child("DeathSummary", true, false) as Label
 		if lbl:
-			lbl.text = "Sobreviveu %d dia(s)  •  Eliminou %d zumbi(s)\n(Seu cadáver anterior vagueará no próximo jogo!)" % [survival_stats.day_count, survival_stats.kills]
+			lbl.text = "Sobreviveu %d dia(s)  •  Eliminou %d zumbi(s)\n(Seu cadáver anterior vagueará com seu loot no próximo jogo!)" % [survival_stats.day_count, survival_stats.kills]
 		_death_layer.visible = true
 	get_tree().paused = true
 
 
-# === MULTIPLAYER CO-OP (ENet / LAN) ===
+# === MULTIPLAYER CO-OP v12 (ENet / LAN / Veículos / Props / Snapshot / Chat Rádio / Lanterna) ===
 func _connect_network_signals() -> void:
 	if not has_node("/root/NetManager"):
 		return
 	var nm := get_node("/root/NetManager")
 	nm.status_changed.connect(func(msg: String, _is_err: bool) -> void:
 		touch_controls.show_toast(msg)
+		touch_controls.update_coop_badge(nm.is_online, nm.get_connection_summary())
 	)
+	nm.peer_joined.connect(_on_net_peer_joined)
 	nm.peer_left.connect(_on_net_peer_left)
 	nm.player_state_received.connect(_on_net_player_state)
 	nm.zombie_batch_received.connect(_on_net_zombie_batch)
+	nm.vehicle_batch_received.connect(_on_net_vehicle_batch)
 	nm.zombie_hit_requested.connect(_on_net_zombie_hit_requested)
 	nm.world_action_received.connect(_on_net_world_action)
+	nm.prop_built_received.connect(_on_net_prop_built)
+	nm.world_snapshot_received.connect(_on_net_world_snapshot)
 	nm.tracer_received.connect(_spawn_tracer)
 	nm.shout_received.connect(func(_id: int, orig: Vector3, nick: String) -> void:
 		_broadcast_noise(orig, 26.0)
+		_spawn_floating_speech(orig + Vector3(0.0, 2.2, 0.0), "EI! AQUI!", Color(1.0, 0.86, 0.28))
 		touch_controls.show_toast("%s gritou: \"EI! AQUI!\"" % nick)
+	)
+	nm.chat_received.connect(func(_id: int, nick: String, mode: String, message: String, orig: Vector3) -> void:
+		if is_instance_valid(pz_panels):
+			pz_panels.append_chat("[%s] %s: %s" % [mode, nick, message])
+		if mode != "Rádio":
+			var r := 6.0 if mode == "Sussurrar" else (26.0 if mode == "Gritar" else 13.0)
+			_broadcast_noise(orig, r)
+		_spawn_floating_speech(orig + Vector3(0.0, 2.3, 0.0), "%s: %s" % [nick, message], Color(0.66, 0.94, 0.98))
+		touch_controls.show_toast("[%s] %s: %s" % [mode, nick, message])
 	)
 	nm.weather_changed_net.connect(func(m: int) -> void:
 		set_weather_mode(m)
 	)
+
+
+func _on_net_peer_joined(peer_id: int, nick: String) -> void:
+	if not has_node("/root/NetManager"):
+		return
+	var nm := get_node("/root/NetManager")
+	touch_controls.update_coop_badge(nm.is_online, nm.get_connection_summary())
+	if is_instance_valid(pz_panels):
+		pz_panels.append_chat("[Sistema] %s entrou na partida Co-op!" % nick)
+	if nm.is_host:
+		var doors_open: Array = []
+		for d in world_builder.interactive_doors:
+			doors_open.append(bool(d.get("is_open", false)))
+		var snap := {
+			"weather": _weather_mode,
+			"minutes": survival_stats.game_minutes,
+			"day": survival_stats.day_count,
+			"gen": world_builder.generator_running,
+			"sw": world_builder.house_switch_on,
+			"doors": doors_open,
+			"sys": pz_systems.get_world_snapshot() if is_instance_valid(pz_systems) else {},
+		}
+		nm.send_world_snapshot_to(peer_id, snap)
+
+
+func _on_net_world_snapshot(snap: Dictionary) -> void:
+	set_weather_mode(int(snap.get("weather", _weather_mode)))
+	survival_stats.game_minutes = float(snap.get("minutes", survival_stats.game_minutes))
+	survival_stats.day_count = int(snap.get("day", survival_stats.day_count))
+	if bool(snap.get("gen", false)) != world_builder.generator_running:
+		world_builder.toggle_generator()
+	if bool(snap.get("sw", true)) != world_builder.house_switch_on:
+		world_builder.toggle_house_light_switch()
+	var doors_open: Array = snap.get("doors", [])
+	for i in range(mini(doors_open.size(), world_builder.interactive_doors.size())):
+		if bool(doors_open[i]) != bool(world_builder.interactive_doors[i].get("is_open", false)):
+			world_builder.toggle_door(world_builder.interactive_doors[i])
+	if is_instance_valid(pz_systems) and snap.has("sys"):
+		pz_systems.apply_world_snapshot(snap["sys"])
+	touch_controls.show_toast("Mundo sincronizado com o Host!")
 
 
 func _step_network(delta: float) -> void:
@@ -1262,6 +1420,7 @@ func _step_network(delta: float) -> void:
 	_net_send_timer += delta
 	if _net_send_timer >= 0.066:   # ~15 Hz
 		_net_send_timer = 0.0
+		touch_controls.update_coop_badge(true, nm.get_connection_summary())
 		nm.send_player_state({
 			"x": player.global_position.x,
 			"y": player.global_position.y,
@@ -1274,6 +1433,10 @@ func _step_network(delta: float) -> void:
 			"crouch": player.is_crouching,
 			"aim": player.is_aiming,
 			"sit": player.is_sitting,
+			"fl": player.flashlight_on and _active_vehicle == null,
+			"driving": _active_vehicle != null,
+			"hp": survival_stats.health,
+			"bleeding": survival_stats.bleeding_rate > 0.05,
 			"name": nm.local_name,
 		})
 
@@ -1287,16 +1450,41 @@ func _step_network(delta: float) -> void:
 					batch.append(z.get_net_state())
 			nm.send_zombie_batch(batch)
 
-	# Interpolação suave dos avatares remotos
+	# Sincronia de veículos (quem estiver dirigindo ou o Host envia a posição dos carros!)
+	_vehicle_sync_timer += delta
+	if _vehicle_sync_timer >= 0.10:   # ~10 Hz
+		_vehicle_sync_timer = 0.0
+		var vbatch: Array = []
+		if _active_vehicle != null:
+			vbatch.append(_active_vehicle.get_net_state())
+		elif nm.is_host:
+			for c in world_builder.vehicles:
+				if is_instance_valid(c):
+					vbatch.append(c.get_net_state())
+		if not vbatch.is_empty():
+			nm.send_vehicle_batch(vbatch)
+
+	# Interpolação suave dos avatares remotos + lanterna + nameplate de vida
 	for pid in _remote_players:
 		var rp: Dictionary = _remote_players[pid]
 		var rnode: Node3D = rp["root"]
 		if not is_instance_valid(rnode):
 			continue
+		var st: Dictionary = rp["last_state"]
+		rnode.visible = not bool(st.get("driving", false))
 		rnode.global_position = rnode.global_position.lerp(rp["target_pos"], 1.0 - exp(-12.0 * delta))
 		var rmod: ZomboidCharacterModel = rp["model"]
 		rmod.rotation.y = lerp_angle(rmod.rotation.y, float(rp["target_yaw"]), 1.0 - exp(-12.0 * delta))
-		var st: Dictionary = rp["last_state"]
+		var rfl: SpotLight3D = rp.get("flashlight", null)
+		if is_instance_valid(rfl):
+			rfl.visible = bool(st.get("fl", false)) and rnode.visible
+			rfl.rotation.y = rmod.rotation.y + PI
+		var rlbl: Label3D = rp.get("label", null)
+		if is_instance_valid(rlbl):
+			var rhp := int(float(st.get("hp", 100.0)))
+			var bld := bool(st.get("bleeding", false))
+			rlbl.text = "%s [%d%%]%s" % [str(st.get("name", "Amigo")), rhp, " !" if bld else ""]
+			rlbl.modulate = Color(0.98, 0.34, 0.26) if (bld or rhp < 40) else Color(0.56, 0.94, 0.98)
 		var ranim: ZomboidAnimator = rp["anim"]
 		ranim.update_animation(
 			delta,
@@ -1320,11 +1508,19 @@ func _on_net_player_state(peer_id: int, st: Dictionary) -> void:
 		lbl.font_size = 32
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
-		lbl.position = Vector3(0.0, 2.05, 0.0)
-		lbl.modulate = Color(0.66, 0.94, 0.56)
+		lbl.position = Vector3(0.0, 2.08, 0.0)
+		lbl.modulate = Color(0.56, 0.94, 0.98)
+		var fl := SpotLight3D.new()
+		fl.position = Vector3(0.0, 1.25, 0.0)
+		fl.light_color = Color(1.0, 0.96, 0.86)
+		fl.light_energy = 2.6
+		fl.spot_range = 13.0
+		fl.spot_angle = 32.0
+		fl.visible = false
 		root_n.add_child(mod)
 		root_n.add_child(anim)
 		root_n.add_child(lbl)
+		root_n.add_child(fl)
 		add_child(root_n)
 		anim.setup(mod)
 		root_n.global_position = Vector3(float(st["x"]), float(st["y"]), float(st["z"]))
@@ -1333,6 +1529,7 @@ func _on_net_player_state(peer_id: int, st: Dictionary) -> void:
 			"model": mod,
 			"anim": anim,
 			"label": lbl,
+			"flashlight": fl,
 			"target_pos": root_n.global_position,
 			"target_yaw": float(st["yaw"]),
 			"last_state": st,
@@ -1348,12 +1545,14 @@ func _on_net_player_state(peer_id: int, st: Dictionary) -> void:
 		mod2.weapon_type = int(st.get("weapon", 0)) as ZomboidCharacterModel.WeaponType
 
 
-func _on_net_peer_left(peer_id: int, _nick: String) -> void:
+func _on_net_peer_left(peer_id: int, nick: String) -> void:
 	if _remote_players.has(peer_id):
 		var rp: Dictionary = _remote_players[peer_id]
 		if is_instance_valid(rp["root"]):
 			rp["root"].queue_free()
 		_remote_players.erase(peer_id)
+	if is_instance_valid(pz_panels):
+		pz_panels.append_chat("[Sistema] %s saiu da sala." % nick)
 
 
 func _on_net_zombie_batch(states: Array) -> void:
@@ -1363,6 +1562,15 @@ func _on_net_zombie_batch(states: Array) -> void:
 		if is_instance_valid(z):
 			z.network_puppet = true
 			z.apply_net_state(states[i])
+
+
+func _on_net_vehicle_batch(states: Array) -> void:
+	for st in states:
+		var idx := int(st.get("i", -1))
+		if idx >= 0 and idx < world_builder.vehicles.size():
+			var c: ZomboidVehicle = world_builder.vehicles[idx]
+			if is_instance_valid(c):
+				c.apply_net_state(st)
 
 
 func _on_net_zombie_hit_requested(z_idx: int, dmg: float, knock_dir: Vector3, knock_down: bool, is_crit: bool) -> void:
@@ -1382,3 +1590,9 @@ func _on_net_world_action(action: String, index: int) -> void:
 			world_builder.toggle_generator()
 		"light_switch":
 			world_builder.toggle_house_light_switch()
+
+
+func _on_net_prop_built(kind: String, pos: Vector3, extra: int, sender_name: String) -> void:
+	if is_instance_valid(pz_systems):
+		pz_systems.apply_remote_build(kind, pos, extra)
+	touch_controls.show_toast("%s construiu/ativou: %s" % [sender_name, kind])
