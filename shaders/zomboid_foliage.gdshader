@@ -3,8 +3,8 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_lambert, specul
 
 uniform sampler2D foliage_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float alpha_cutoff : hint_range(0.1, 0.9) = 0.45;
-uniform float wind_strength = 0.09;
-uniform float wind_speed = 1.65;
+uniform float wind_strength = 0.032;
+uniform float wind_speed = 1.05;
 uniform vec3 player_world_pos = vec3(0.0, -50.0, 0.0);
 uniform float player_bend_radius = 1.05;
 uniform float player_bend_strength = 0.36;

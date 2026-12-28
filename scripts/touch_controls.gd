@@ -23,6 +23,8 @@ signal weapon_cycle_requested
 signal weather_toggle_requested
 signal flashlight_toggled
 signal menu_pressed
+signal reload_pressed
+signal shout_pressed
 
 @onready var joystick_area: Control = $HUDRoot/JoystickArea
 @onready var joystick_knob: Panel = $HUDRoot/JoystickArea/Knob
@@ -169,6 +171,43 @@ func _mount_minimap() -> void:
 	menu_btn.pressed.connect(func() -> void: menu_pressed.emit())
 	$HUDRoot.add_child(menu_btn)
 
+	# Botões extras PZ compactos (Gritar Q / Recarregar R)
+	var shout_btn := Button.new()
+	shout_btn.name = "BtnShout"
+	shout_btn.text = "GRITAR"
+	shout_btn.anchor_left = 1.0
+	shout_btn.anchor_top = 0.0
+	shout_btn.anchor_right = 1.0
+	shout_btn.anchor_bottom = 0.0
+	shout_btn.offset_left = -306.0
+	shout_btn.offset_top = 10.0
+	shout_btn.offset_right = -232.0
+	shout_btn.offset_bottom = 44.0
+	shout_btn.add_theme_font_size_override("font_size", 12)
+	var ssb := msb.duplicate() as StyleBoxFlat
+	ssb.border_color = Color(0.84, 0.64, 0.22, 0.90)
+	shout_btn.add_theme_stylebox_override("normal", ssb)
+	shout_btn.pressed.connect(func() -> void: shout_pressed.emit())
+	$HUDRoot.add_child(shout_btn)
+
+	var reload_btn := Button.new()
+	reload_btn.name = "BtnReload"
+	reload_btn.text = "REC [R]"
+	reload_btn.anchor_left = 1.0
+	reload_btn.anchor_top = 0.0
+	reload_btn.anchor_right = 1.0
+	reload_btn.anchor_bottom = 0.0
+	reload_btn.offset_left = -388.0
+	reload_btn.offset_top = 10.0
+	reload_btn.offset_right = -314.0
+	reload_btn.offset_bottom = 44.0
+	reload_btn.add_theme_font_size_override("font_size", 12)
+	var rsb := msb.duplicate() as StyleBoxFlat
+	rsb.border_color = Color(0.45, 0.72, 0.45, 0.90)
+	reload_btn.add_theme_stylebox_override("normal", rsb)
+	reload_btn.pressed.connect(func() -> void: reload_pressed.emit())
+	$HUDRoot.add_child(reload_btn)
+
 
 func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:
 	if is_instance_valid(_minimap):
@@ -213,7 +252,7 @@ func update_survival_ui(stats: SurvivalStats) -> void:
 	hp_bar.value = stats.health
 	stamina_bar.value = stats.stamina
 	watch_time_label.text = stats.get_clock_text()
-	watch_meta_label.text = "DIA %d • %.1f°C" % [stats.day_count, stats.temperature_c]
+	watch_meta_label.text = "DIA %d • %.0f°C • K:%d" % [stats.day_count, stats.temperature_c, stats.kills]
 
 	btn_hb_bandage.text = "Band (%d)" % int(stats.inventory.get("bandage", 0))
 	btn_hb_food.text = "Com (%d)" % int(stats.inventory.get("food", 0))

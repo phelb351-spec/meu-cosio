@@ -13,6 +13,11 @@ var _spawn_outside: bool = false
 var _btn_weather: Button
 var _btn_spawn: Button
 var _controls_overlay: PanelContainer
+var _mp_overlay: PanelContainer
+var _mp_name_edit: LineEdit
+var _mp_ip_edit: LineEdit
+var _mp_port_edit: LineEdit
+var _mp_status_lbl: Label
 
 
 func _ready() -> void:
@@ -20,6 +25,12 @@ func _ready() -> void:
 	_weather_idx = int(get_tree().get_meta("start_weather", 0)) % WEATHER_LABELS.size()
 	_spawn_outside = bool(get_tree().get_meta("spawn_outside", false))
 	_build_ui()
+	if has_node("/root/NetManager"):
+		var nm := get_node("/root/NetManager")
+		nm.status_changed.connect(_on_net_status)
+		nm.peer_joined.connect(func(_id: int, nick: String) -> void:
+			_on_net_status("%s entrou na sala! Clique em INICIAR PARTIDA." % nick, false)
+		)
 
 
 func _build_ui() -> void:
@@ -44,9 +55,9 @@ func _build_ui() -> void:
 	# Detalhe decorativo à direita (silhueta atmosférica / informações do sobrevivente)
 	var right_card := PanelContainer.new()
 	right_card.anchor_left = 0.56
-	right_card.anchor_top = 0.24
+	right_card.anchor_top = 0.22
 	right_card.anchor_right = 0.94
-	right_card.anchor_bottom = 0.78
+	right_card.anchor_bottom = 0.80
 	var card_sb := StyleBoxFlat.new()
 	card_sb.bg_color = Color(0.08, 0.095, 0.085, 0.72)
 	card_sb.border_width_left = 2
@@ -81,13 +92,13 @@ func _build_ui() -> void:
 
 	var tips := Label.new()
 	tips.text = (
-		"• Saia da casa pela porta aberta à direita (sobre o capacho).\n"
-		+ "• Toque no botão [E] quando aparecer na tela para abrir/fechar portas, entrar em carros, ligar o gerador ou saquear.\n"
-		+ "• Use o botão MENU no topo da tela para pausar, destravar ou voltar aqui a qualquer momento.\n"
-		+ "• No Apagão, use a Lanterna ou ligue o Gerador portátil no quintal!"
+		"• NOVO v9: Chão sem tremer (mipmaps ETC2 + textura calma estilo PZ).\n"
+		+ "• ZUMBIS PZ: Visão frontal 140°, audição, memória, horda separada, rastejantes e ferimentos (Arranhão, Laceração, Mordida).\n"
+		+ "• COMBATE PZ: Pisão em zumbi caído, ataque pelas costas, pistola com recarga [R], grito [Q] para atrair horda e anel de mira verde/vermelho!\n"
+		+ "• MULTIPLAYER LAN: Crie uma sala ou conecte via IP na mesma rede Wi-Fi!"
 	)
 	tips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tips.add_theme_font_size_override("font_size", 16)
+	tips.add_theme_font_size_override("font_size", 15)
 	tips.add_theme_color_override("font_color", Color(0.84, 0.86, 0.80))
 	rvbox.add_child(tips)
 
@@ -99,33 +110,41 @@ func _build_ui() -> void:
 	margin.anchor_bottom = 1.0
 	margin.add_theme_constant_override("margin_left", 42)
 	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 36)
-	margin.add_theme_constant_override("margin_bottom", 28)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 22)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 9)
 	margin.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "MEU COSIO"
-	title.add_theme_font_size_override("font_size", 46)
+	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
 	vbox.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = "SOBREVIVÊNCIA ISOMÉTRICA 3D • KENTUCKY"
-	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_font_size_override("font_size", 14)
 	subtitle.add_theme_color_override("font_color", Color(0.76, 0.24, 0.20))
 	vbox.add_child(subtitle)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 18)
+	spacer.custom_minimum_size = Vector2(0, 10)
 	vbox.add_child(spacer)
 
-	var btn_play := _make_menu_button("SOBREVIVER (JOGAR)", true)
-	btn_play.pressed.connect(_on_play_pressed)
+	var btn_play := _make_menu_button("SOBREVIVER (SOLO)", true)
+	btn_play.pressed.connect(func() -> void:
+		if has_node("/root/NetManager"):
+			get_node("/root/NetManager").leave_game()
+		_on_play_pressed()
+	)
 	vbox.add_child(btn_play)
+
+	var btn_mp := _make_menu_button("MULTIPLAYER (CO-OP LAN)", false)
+	btn_mp.pressed.connect(func() -> void: _mp_overlay.visible = true)
+	vbox.add_child(btn_mp)
 
 	_btn_weather = _make_menu_button("", false)
 	_btn_weather.pressed.connect(_on_cycle_weather)
@@ -148,13 +167,14 @@ func _build_ui() -> void:
 	vbox.add_child(flex)
 
 	var ver := Label.new()
-	ver.text = "v8 • Godot 4.3 Android / PC"
+	ver.text = "v9 • Godot 4.3 Android / PC • Co-op ENet"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.55, 0.58, 0.52))
 	vbox.add_child(ver)
 
 	_refresh_option_labels()
 	_build_controls_overlay()
+	_build_multiplayer_overlay()
 
 
 func _make_menu_button(label_text: String, primary: bool) -> Button:
@@ -268,3 +288,131 @@ func _on_play_pressed() -> void:
 	get_tree().set_meta("start_weather", _weather_idx)
 	get_tree().set_meta("spawn_outside", _spawn_outside)
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _on_net_status(msg: String, is_err: bool) -> void:
+	if is_instance_valid(_mp_status_lbl):
+		_mp_status_lbl.text = msg
+		_mp_status_lbl.add_theme_color_override(
+			"font_color",
+			Color(0.95, 0.36, 0.32) if is_err else Color(0.68, 0.92, 0.62)
+		)
+
+
+func _build_multiplayer_overlay() -> void:
+	_mp_overlay = PanelContainer.new()
+	_mp_overlay.visible = false
+	_mp_overlay.anchor_left = 0.20
+	_mp_overlay.anchor_top = 0.12
+	_mp_overlay.anchor_right = 0.80
+	_mp_overlay.anchor_bottom = 0.88
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.075, 0.065, 0.97)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(0.68, 0.20, 0.16)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	sb.corner_radius_bottom_right = 8
+	sb.corner_radius_bottom_left = 8
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	_mp_overlay.add_theme_stylebox_override("panel", sb)
+	add_child(_mp_overlay)
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 10)
+	_mp_overlay.add_child(mv)
+
+	var h := Label.new()
+	h.text = "MULTIPLAYER CO-OP (LAN / WI-FI / IP)"
+	h.add_theme_font_size_override("font_size", 22)
+	h.add_theme_color_override("font_color", Color(0.95, 0.88, 0.72))
+	mv.add_child(h)
+
+	var row_name := HBoxContainer.new()
+	row_name.add_theme_constant_override("separation", 10)
+	mv.add_child(row_name)
+	var ln := Label.new()
+	ln.text = "Seu Nome:"
+	ln.custom_minimum_size = Vector2(120, 0)
+	row_name.add_child(ln)
+	_mp_name_edit = LineEdit.new()
+	_mp_name_edit.text = "Sobrevivente"
+	_mp_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_name.add_child(_mp_name_edit)
+
+	var row_ip := HBoxContainer.new()
+	row_ip.add_theme_constant_override("separation", 10)
+	mv.add_child(row_ip)
+	var li := Label.new()
+	li.text = "IP / Porta:"
+	li.custom_minimum_size = Vector2(120, 0)
+	row_ip.add_child(li)
+	_mp_ip_edit = LineEdit.new()
+	_mp_ip_edit.text = "192.168.1.10"
+	_mp_ip_edit.placeholder_text = "IP do Host"
+	_mp_ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_ip.add_child(_mp_ip_edit)
+	_mp_port_edit = LineEdit.new()
+	_mp_port_edit.text = "7777"
+	_mp_port_edit.custom_minimum_size = Vector2(90, 0)
+	row_ip.add_child(_mp_port_edit)
+
+	var ip_hint := Label.new()
+	var my_ip := "127.0.0.1"
+	if has_node("/root/NetManager"):
+		my_ip = get_node("/root/NetManager").get_local_ips()[0]
+	ip_hint.text = "Seu IP local nesta rede: %s (passe este IP para seu amigo entrar)" % my_ip
+	ip_hint.add_theme_font_size_override("font_size", 13)
+	ip_hint.add_theme_color_override("font_color", Color(0.76, 0.80, 0.72))
+	mv.add_child(ip_hint)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 12)
+	mv.add_child(btn_row)
+
+	var btn_host := _make_menu_button("CRIAR SALA (HOST)", true)
+	btn_host.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_host.pressed.connect(func() -> void:
+		var port := int(_mp_port_edit.text) if _mp_port_edit.text.is_valid_int() else 7777
+		if has_node("/root/NetManager"):
+			var err: int = get_node("/root/NetManager").host_game(port, _mp_name_edit.text)
+			if err == OK:
+				_on_play_pressed()
+	)
+	btn_row.add_child(btn_host)
+
+	var btn_join := _make_menu_button("ENTRAR NA SALA", false)
+	btn_join.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn_join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_join.pressed.connect(func() -> void:
+		var port := int(_mp_port_edit.text) if _mp_port_edit.text.is_valid_int() else 7777
+		if has_node("/root/NetManager"):
+			var err: int = get_node("/root/NetManager").join_game(_mp_ip_edit.text, port, _mp_name_edit.text)
+			if err == OK:
+				_on_play_pressed()
+	)
+	btn_row.add_child(btn_join)
+
+	_mp_status_lbl = Label.new()
+	_mp_status_lbl.text = "Conecte os celulares ou PCs no mesmo Wi-Fi (ou use Radmin/ZeroTier/hotspot)."
+	_mp_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mp_status_lbl.add_theme_font_size_override("font_size", 14)
+	_mp_status_lbl.add_theme_color_override("font_color", Color(0.82, 0.84, 0.78))
+	mv.add_child(_mp_status_lbl)
+
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mv.add_child(sp)
+
+	var close_btn := _make_menu_button("VOLTAR", false)
+	close_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close_btn.pressed.connect(func() -> void: _mp_overlay.visible = false)
+	mv.add_child(close_btn)

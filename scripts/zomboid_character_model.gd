@@ -755,7 +755,7 @@ func _make_matte_material(
 	mat.roughness = rough
 	mat.metallic = metal
 	if tex != null:
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return mat
 
 

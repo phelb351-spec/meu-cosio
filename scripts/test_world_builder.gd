@@ -285,7 +285,7 @@ func _build_displaced_terrain() -> void:
 	_terrain_mat.shader = shader
 	_terrain_mat.set_shader_parameter("splat_map", _generate_splat_map())
 	_terrain_mat.set_shader_parameter("world_size", WORLD_SIZE)
-	_terrain_mat.set_shader_parameter("uv_tiling", 48.0)
+	_terrain_mat.set_shader_parameter("uv_tiling", 24.0)
 	_terrain_mat.set_shader_parameter("wetness", 0.0)
 
 	for slot in [
@@ -1575,8 +1575,8 @@ func _create_foliage_material(tex_name: String, is_canopy: bool, backlight: Colo
 	mat.shader = load("res://shaders/zomboid_foliage.gdshader")
 	mat.set_shader_parameter("foliage_tex", PBRMaterials.load_tex(tex_name))
 	mat.set_shader_parameter("is_canopy", is_canopy)
-	mat.set_shader_parameter("wind_strength", 0.08 if is_canopy else 0.11)
-	mat.set_shader_parameter("wind_speed", 1.35 if is_canopy else 1.85)
+	mat.set_shader_parameter("wind_strength", 0.028 if is_canopy else 0.036)
+	mat.set_shader_parameter("wind_speed", 0.90 if is_canopy else 1.15)
 	mat.set_shader_parameter("backlight_tint", backlight)
 	_foliage_materials.append(mat)
 	return mat

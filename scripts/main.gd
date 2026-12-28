@@ -31,10 +31,18 @@ var _sprint_noise_timer: float = 0.0
 var _gen_noise_timer: float = 0.0
 var _pause_layer: CanvasLayer = null
 var _pause_open: bool = false
+var _pause_net_label: Label = null
+var _death_layer: CanvasLayer = null
+var _targeted_zombie: ZomboidZombie = null
+var _remote_players: Dictionary = {}   # peer_id -> {"root", "model", "anim", "label", "target_pos", "target_yaw", "last_state"}
+var _net_send_timer: float = 0.0
+var _zombie_sync_timer: float = 0.0
+var _hitstop_timer: float = 0.0
 
 
 func _ready() -> void:
 	get_tree().paused = false
+	Engine.time_scale = 1.0
 	if bool(get_tree().get_meta("spawn_outside", false)):
 		player.global_position = Vector3(-4.6, 0.14, -3.8)
 	camera_rig.follow_target = player
@@ -44,17 +52,39 @@ func _ready() -> void:
 	# Conectar sinais do jogador e sobrevivência
 	player.state_updated.connect(touch_controls.set_state_text)
 	player.attack_performed.connect(_on_player_attack_performed)
+	player.firearm_fired.connect(_on_firearm_fired)
+	player.reload_requested.connect(_on_reload_requested)
+	player.shout_requested.connect(_on_shout_requested)
 	survival_stats.stats_changed.connect(_on_stats_changed)
 	survival_stats.status_message.connect(touch_controls.show_toast)
+	survival_stats.player_died.connect(_on_player_died)
 
 	# Conectar veículos e zumbis do mundo
 	for car in world_builder.vehicles:
 		car.noise_emitted.connect(_broadcast_noise)
 		car.vehicle_impact.connect(func(f: float) -> void: camera_rig.add_shake(0.18 * f))
 
-	for z in world_builder.zombies:
+	for zi in range(world_builder.zombies.size()):
+		var z: ZomboidZombie = world_builder.zombies[zi]
+		z.net_id = zi
 		z.target_player = player
-		z.attacked_player.connect(_on_zombie_attacked_player)
+		z.all_zombies_ref = world_builder.zombies
+		z.attacked_player_wound.connect(_on_zombie_attacked_wound)
+		z.alerted_nearby.connect(_broadcast_noise)
+		z.died.connect(_on_zombie_died)
+		if has_node("/root/NetManager"):
+			var nm_z := get_node("/root/NetManager")
+			z.network_puppet = nm_z.is_online and not nm_z.is_host
+
+	# Adicionar caixa de munição perto da garagem/varanda caso ainda não exista
+	world_builder.loot_crates.append({
+		"pos": Vector3(-6.2, 0.0, -7.8),
+		"label": "Caixa de Munição 9mm",
+		"item": "ammo",
+		"qty": 30,
+		"item_name": "Balas 9mm",
+		"looted": false,
+	})
 
 	# Conectar UI / HUD mobile estilo Project Zomboid
 	touch_controls.move_vector_changed.connect(_on_virtual_move)
@@ -80,16 +110,22 @@ func _ready() -> void:
 	touch_controls.weather_toggle_requested.connect(_on_weather_toggle)
 	touch_controls.flashlight_toggled.connect(_on_flashlight_toggled)
 	touch_controls.menu_pressed.connect(_toggle_pause_menu)
+	touch_controls.reload_pressed.connect(player.request_reload)
+	touch_controls.shout_pressed.connect(player.request_shout)
 
+	_connect_network_signals()
 	_build_pause_menu()
+	_build_death_screen()
 
 	var initial_weather := int(get_tree().get_meta("start_weather", WeatherMode.MORNING_OVERCAST)) % 4
 	set_weather_mode(initial_weather)
 	_on_stats_changed()
-	if bool(get_tree().get_meta("spawn_outside", false)):
-		touch_controls.show_toast("Dia 1 — Rua Suburbana. Explore, entre nos carros com [E] ou entre na casa!")
+	if has_node("/root/NetManager") and get_node("/root/NetManager").is_online:
+		touch_controls.show_toast("Co-op ativo: %s" % get_node("/root/NetManager").get_connection_summary())
+	elif bool(get_tree().get_meta("spawn_outside", false)):
+		touch_controls.show_toast("Dia 1 — Rua Suburbana. [ATQ] combate/pisão, [Q] gritar, [R] recarregar!")
 	else:
-		touch_controls.show_toast("Dia 1 — Casa Inicial. Saia pela porta aberta à direita (capacho) ou use [E]!")
+		touch_controls.show_toast("Dia 1 — Casa Inicial. Saia pelo capacho à direita ou pause no MENU!")
 
 
 func _notification(what: int) -> void:
@@ -162,6 +198,13 @@ func _build_pause_menu() -> void:
 	title.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
 	vbox.add_child(title)
 
+	_pause_net_label = Label.new()
+	_pause_net_label.text = "OFFLINE (Single-Player)"
+	_pause_net_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_net_label.add_theme_font_size_override("font_size", 13)
+	_pause_net_label.add_theme_color_override("font_color", Color(0.70, 0.86, 0.64))
+	vbox.add_child(_pause_net_label)
+
 	var btn_resume := _make_pause_btn("CONTINUAR", true)
 	btn_resume.pressed.connect(_toggle_pause_menu)
 	vbox.add_child(btn_resume)
@@ -226,19 +269,27 @@ func _toggle_pause_menu() -> void:
 	_pause_open = not _pause_open
 	if is_instance_valid(_pause_layer):
 		_pause_layer.visible = _pause_open
+	if _pause_open and is_instance_valid(_pause_net_label) and has_node("/root/NetManager"):
+		_pause_net_label.text = get_node("/root/NetManager").get_connection_summary()
 	get_tree().paused = _pause_open
 
 
 func _physics_process(delta: float) -> void:
+	if _hitstop_timer > 0.0:
+		_hitstop_timer -= delta / maxf(Engine.time_scale, 0.05)
+		if _hitstop_timer <= 0.0:
+			Engine.time_scale = 1.0
+
 	if _active_vehicle != null:
 		_step_driving(delta)
 	else:
 		_update_proximity_interactions()
+		_update_combat_target_highlight()
 		if player.is_sprinting:
 			_sprint_noise_timer += delta
 			if _sprint_noise_timer >= 0.7:
 				_sprint_noise_timer = 0.0
-				_broadcast_noise(player.global_position, 12.0)
+				_broadcast_noise(player.global_position, 13.0)
 
 	var focus_pos := _active_vehicle.global_position if _active_vehicle != null else player.global_position
 	world_builder.update_dynamic_effects(focus_pos, delta)
@@ -250,10 +301,20 @@ func _physics_process(delta: float) -> void:
 			_gen_noise_timer = 0.0
 			_broadcast_noise(world_builder.generator_pos, 18.0)
 
+	# Atualizar candidatos de alvo dos zumbis (multiplayer!)
+	var all_players: Array[Node3D] = []
+	if not survival_stats.is_dead and _active_vehicle == null:
+		all_players.append(player)
+	for rp_id in _remote_players:
+		var rp: Dictionary = _remote_players[rp_id]
+		if is_instance_valid(rp["root"]):
+			all_players.append(rp["root"])
+
 	var nearby_z := 0
 	var z_positions: Array[Vector3] = []
 	for z in world_builder.zombies:
 		if is_instance_valid(z) and z.ai_state != ZomboidZombie.AIState.DEAD:
+			z.target_candidates = all_players
 			z_positions.append(z.global_position)
 			if z.global_position.distance_to(focus_pos) < 8.5:
 				nearby_z += 1
@@ -274,6 +335,7 @@ func _physics_process(delta: float) -> void:
 	)
 
 	_update_vision_cone(focus_pos)
+	_step_network(delta)
 
 
 func _step_driving(delta: float) -> void:
@@ -379,7 +441,9 @@ func _handle_interact() -> void:
 		return
 	if _near_generator:
 		var running := world_builder.toggle_generator()
-		touch_controls.show_toast("Gerador LIGADO! Energia da casa restaurada (faz barulho!)" if running else "Gerador desligado")
+		if has_node("/root/NetManager"):
+			get_node("/root/NetManager").send_world_action("generator", 0)
+		touch_controls.show_toast("Gerador LIGADO! Energia restaurada (faz barulho!)" if running else "Gerador desligado")
 		return
 	if not _nearby_loot.is_empty() and not _nearby_loot["looted"]:
 		_nearby_loot["looted"] = true
@@ -388,13 +452,19 @@ func _handle_interact() -> void:
 		return
 	if _near_light_switch:
 		var sw := world_builder.toggle_house_light_switch()
+		if has_node("/root/NetManager"):
+			get_node("/root/NetManager").send_world_action("light_switch", 0)
 		if not world_builder.grid_power_on and not world_builder.generator_running:
 			touch_controls.show_toast("Clique seco... Sem energia elétrica! (Ligue o Gerador lá fora)")
 		else:
 			touch_controls.show_toast("Luzes da casa acesas" if sw else "Luzes da casa apagadas")
 		return
 	if not _nearby_door.is_empty():
+		var d_idx := world_builder.interactive_doors.find(_nearby_door)
 		var opened := world_builder.toggle_door(_nearby_door)
+		if d_idx >= 0 and has_node("/root/NetManager"):
+			get_node("/root/NetManager").send_world_action("door", d_idx)
+		_broadcast_noise(player.global_position, 5.5)
 		touch_controls.show_toast("Porta aberta" if opened else "Porta fechada")
 
 
@@ -571,11 +641,14 @@ func _on_outfit_cycle() -> void:
 func _on_weapon_cycle() -> void:
 	var name_text := player.character_model.cycle_weapon()
 	touch_controls.set_weapon_label(name_text)
+	_refresh_weapon_ammo_hud()
 
 
 func _on_weather_toggle() -> void:
 	var next_mode := (_weather_mode + 1) % 4
 	set_weather_mode(next_mode)
+	if has_node("/root/NetManager"):
+		get_node("/root/NetManager").send_weather_change(next_mode)
 
 
 func set_weather_mode(mode: int) -> void:
@@ -655,6 +728,37 @@ func set_weather_mode(mode: int) -> void:
 	_on_stats_changed()
 
 
+func _update_combat_target_highlight() -> void:
+	var best: ZomboidZombie = null
+	var best_d := 9999.0
+	var st := player.get_weapon_stats()
+	var max_r := float(st["reach"]) + (0.6 if not bool(st["firearm"]) else 0.0)
+	var fwd := Vector3(player._facing_dir.x, 0.0, player._facing_dir.z).normalized()
+
+	for z in world_builder.zombies:
+		if not is_instance_valid(z) or z.ai_state == ZomboidZombie.AIState.DEAD:
+			continue
+		var to_z := z.global_position - player.global_position
+		to_z.y = 0.0
+		var dist := to_z.length()
+		if dist > max_r or dist < 0.05:
+			continue
+		var dir_ok := true
+		if not z.is_downed() or dist > 1.55:
+			dir_ok = fwd.dot(to_z / dist) >= (0.65 if bool(st["firearm"]) else 0.05)
+		if (dir_ok or dist < 1.9) and dist < best_d:
+			best_d = dist
+			best = z
+
+	if _targeted_zombie != best:
+		if is_instance_valid(_targeted_zombie):
+			_targeted_zombie.set_targeted(false, false)
+		_targeted_zombie = best
+	player.auto_aim_target = _targeted_zombie
+	if is_instance_valid(_targeted_zombie):
+		_targeted_zombie.set_targeted(true, _targeted_zombie.is_downed() and best_d <= 1.65)
+
+
 func _on_player_attack_performed(
 	origin: Vector3,
 	forward_dir: Vector3,
@@ -662,11 +766,15 @@ func _on_player_attack_performed(
 	force: float,
 	is_shove: bool
 ) -> void:
-	survival_stats.consume_swing_stamina()
-	_broadcast_noise(origin, 7.0)
+	var st := player.get_weapon_stats()
+	survival_stats.consume_swing_stamina(4.5 if is_shove else float(st["stamina"]))
+	_broadcast_noise(origin, 5.0 if is_shove else float(st["noise"]))
 
 	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
 	var hit_any := false
+	var got_crit_or_kill := false
+	var hits := 0
+	var max_hits := 1 if is_shove else int(st["max_hits"])
 
 	for dummy in world_builder.dummies:
 		if not is_instance_valid(dummy):
@@ -674,20 +782,430 @@ func _on_player_attack_performed(
 		var to_d := dummy.global_position - origin
 		to_d.y = 0.0
 		var dist := to_d.length()
-		if dist <= attack_range and dist > 0.01 and fwd.dot(to_d / dist) >= 0.42:
+		if dist <= attack_range and dist > 0.01 and fwd.dot(to_d / dist) >= 0.35:
 			dummy.apply_hit(to_d / dist, force * (1.2 if is_shove else 1.0))
 			hit_any = true
 
+	# Ordena por proximidade para multi-hit natural do Project Zomboid
+	var candidates: Array[ZomboidZombie] = []
 	for z in world_builder.zombies:
 		if not is_instance_valid(z) or z.ai_state == ZomboidZombie.AIState.DEAD:
 			continue
 		var to_z := z.global_position - origin
 		to_z.y = 0.0
 		var dist := to_z.length()
-		if dist <= attack_range + 0.25 and dist > 0.01 and fwd.dot(to_z / dist) >= 0.35:
-			var dmg := 14.0 if is_shove else (42.0 * force)
-			z.apply_damage(dmg, to_z / dist, is_shove or force > 1.3)
-			hit_any = true
+		var arc_ok := (dist < 1.55 and z.is_downed()) or (dist > 0.01 and fwd.dot(to_z / dist) >= (0.28 if is_shove else float(st["arc"])))
+		if dist <= attack_range + 0.30 and arc_ok:
+			candidates.append(z)
+	candidates.sort_custom(func(a: ZomboidZombie, b: ZomboidZombie) -> bool:
+		return a.global_position.distance_squared_to(origin) < b.global_position.distance_squared_to(origin)
+	)
+
+	for z in candidates:
+		if hits >= max_hits:
+			break
+		hits += 1
+		var to_z := (z.global_position - origin)
+		to_z.y = 0.0
+		var knock_dir := to_z.normalized() if to_z.length_squared() > 0.001 else fwd
+		var downed := z.is_downed()
+		var backstab := not downed and fwd.dot(z.get_facing_dir()) > 0.35
+		var is_crit := downed or backstab or (not is_shove and randf() < 0.22)
+
+		var dmg := 12.0 if is_shove else float(st["dmg"])
+		var label_txt := ""
+		var label_col := Color(1.0, 0.92, 0.72)
+
+		if downed:
+			# PISÃO / EXECUÇÃO NO CHÃO estilo Project Zomboid!
+			dmg = (48.0 if is_shove else float(st["dmg"]) * 2.15)
+			label_txt = "PISÃO! -%d" % int(dmg)
+			label_col = Color(1.0, 0.28, 0.20)
+		elif backstab and not is_shove:
+			dmg *= 1.85
+			label_txt = "FURTIVO! -%d" % int(dmg)
+			label_col = Color(1.0, 0.56, 0.16)
+		elif is_crit:
+			dmg *= 1.55
+			label_txt = "CRIT! -%d" % int(dmg)
+			label_col = Color(1.0, 0.38, 0.24)
+		else:
+			label_txt = "-%d" % int(dmg) if not is_shove else "EMPURRO!"
+
+		var do_knock := is_shove or (not downed and randf() < float(st["knock_chance"]))
+		if has_node("/root/NetManager") and get_node("/root/NetManager").is_online and not get_node("/root/NetManager").is_host:
+			get_node("/root/NetManager").send_zombie_hit(z.net_id, dmg, knock_dir, do_knock, is_crit)
+			z.show_floating_text(label_txt, label_col)
+		else:
+			var killed := z.apply_damage(dmg, knock_dir, do_knock, is_crit)
+			z.show_floating_text("MORTO!" if killed else label_txt, label_col)
+			if killed:
+				got_crit_or_kill = true
+
+		_spawn_blood_burst(z.global_position + Vector3(0.0, 0.45 if downed else 1.25, 0.0), knock_dir)
+		hit_any = true
+		if is_crit:
+			got_crit_or_kill = true
 
 	if hit_any:
-		camera_rig.add_shake(0.12 if not is_shove else 0.09)
+		camera_rig.add_shake(0.18 if got_crit_or_kill else (0.11 if not is_shove else 0.08))
+		if got_crit_or_kill:
+			_trigger_hitstop(0.032)
+
+
+func _on_firearm_fired(origin: Vector3, forward_dir: Vector3) -> void:
+	if not survival_stats.try_consume_ammo():
+		touch_controls.show_toast("Sem munição no pente! Toque em REC [R] para recarregar.")
+		return
+	var st := player.get_weapon_stats()
+	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
+	player.trigger_muzzle_flash()
+	player.animator.trigger_swing()
+	camera_rig.add_shake(0.09)
+	_broadcast_noise(origin, float(st["noise"]))
+
+	var start_pos := origin + Vector3(0.0, 1.22, 0.0) + fwd * 0.55
+	var end_pos := start_pos + fwd * float(st["reach"])
+	var best_z: ZomboidZombie = null
+	var best_t := float(st["reach"])
+
+	# Mira balística por projeção no cone frontal + parede
+	for z in world_builder.zombies:
+		if not is_instance_valid(z) or z.ai_state == ZomboidZombie.AIState.DEAD:
+			continue
+		var rel := z.global_position - origin
+		rel.y = 0.0
+		var along := rel.dot(fwd)
+		if along < 0.2 or along > best_t:
+			continue
+		var perp := (rel - fwd * along).length()
+		if perp <= 0.78:
+			best_t = along
+			best_z = z
+			end_pos = Vector3(z.global_position.x, 1.22, z.global_position.z)
+
+	_spawn_tracer(start_pos, end_pos)
+	if has_node("/root/NetManager"):
+		get_node("/root/NetManager").send_tracer(start_pos, end_pos)
+
+	if best_z != null:
+		var is_crit := player.is_aiming or randf() < 0.35
+		var dmg := float(st["dmg"]) * (1.75 if is_crit else 1.0)
+		var do_knock := is_crit or randf() < 0.30
+		if has_node("/root/NetManager") and get_node("/root/NetManager").is_online and not get_node("/root/NetManager").is_host:
+			get_node("/root/NetManager").send_zombie_hit(best_z.net_id, dmg, fwd, do_knock, is_crit)
+			best_z.show_floating_text("TIRO! -%d" % int(dmg), Color(1.0, 0.85, 0.28))
+		else:
+			var killed := best_z.apply_damage(dmg, fwd, do_knock, is_crit)
+			best_z.show_floating_text("HEADSHOT!" if killed else ("CRIT! -%d" % int(dmg)), Color(1.0, 0.36, 0.22) if is_crit else Color(1.0, 0.88, 0.35))
+			if killed:
+				_trigger_hitstop(0.028)
+		_spawn_blood_burst(end_pos, fwd)
+	_refresh_weapon_ammo_hud()
+
+
+func _on_reload_requested() -> void:
+	var loaded := survival_stats.reload_pistol()
+	if loaded > 0:
+		touch_controls.show_toast("Recarregou +%d balas (%d/%d)" % [loaded, survival_stats.pistol_mag, survival_stats.pistol_reserve])
+	else:
+		touch_controls.show_toast("Pente cheio ou sem balas reserva!")
+	_refresh_weapon_ammo_hud()
+
+
+func _on_shout_requested() -> void:
+	_broadcast_noise(player.global_position, 26.0)
+	if has_node("/root/NetManager"):
+		get_node("/root/NetManager").send_shout(player.global_position)
+	touch_controls.show_toast("Você gritou: \"EI! AQUI!\" (Atraindo zumbis por perto)")
+	var lbl := Label3D.new()
+	lbl.text = "EI! AQUI!"
+	lbl.font_size = 40
+	lbl.modulate = Color(1.0, 0.88, 0.30)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.position = player.global_position + Vector3(0.0, 2.15, 0.0)
+	add_child(lbl)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.9)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.9)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+func _refresh_weapon_ammo_hud() -> void:
+	if player.character_model.weapon_type == ZomboidCharacterModel.WeaponType.PISTOL_SUPPRESSED:
+		touch_controls.set_weapon_label("Pistola %d/%d" % [survival_stats.pistol_mag, survival_stats.pistol_reserve])
+
+
+func _trigger_hitstop(duration: float) -> void:
+	Engine.time_scale = 0.22
+	_hitstop_timer = duration
+
+
+func _spawn_blood_burst(pos: Vector3, dir: Vector3) -> void:
+	for _i in range(5):
+		var drop := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.08, 0.08, 0.08)
+		drop.mesh = sm
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.58, 0.04, 0.04)
+		dm.roughness = 0.4
+		drop.material_override = dm
+		drop.global_position = pos
+		add_child(drop)
+		var spread := Vector3(randf_range(-0.9, 0.9), randf_range(0.5, 1.5), randf_range(-0.9, 0.9))
+		var target := pos + (dir * randf_range(0.5, 1.4) + spread) * 0.65
+		target.y = 0.03
+		var tw := create_tween()
+		tw.tween_property(drop, "global_position", target, 0.24)
+		tw.tween_property(drop, "scale", Vector3(0.1, 0.1, 0.1), 0.35)
+		tw.tween_callback(drop.queue_free)
+
+
+func _spawn_tracer(start_pos: Vector3, end_pos: Vector3) -> void:
+	var dist := start_pos.distance_to(end_pos)
+	if dist < 0.05:
+		return
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.035, 0.035, dist)
+	beam.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.90, 0.48, 0.92)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam.material_override = mat
+	beam.global_position = (start_pos + end_pos) * 0.5
+	beam.look_at(end_pos, Vector3.UP)
+	add_child(beam)
+	var tw := create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.10)
+	tw.tween_callback(beam.queue_free)
+
+
+func _on_zombie_attacked_wound(target: Node3D, dmg: float, wound_type: String) -> void:
+	if target != player or _active_vehicle != null:
+		return
+	survival_stats.take_damage(dmg, wound_type)
+	camera_rig.add_shake(0.20 if wound_type == "bite" else 0.14)
+
+
+func _on_zombie_died(_z: ZomboidZombie) -> void:
+	survival_stats.register_kill()
+
+
+func _build_death_screen() -> void:
+	_death_layer = CanvasLayer.new()
+	_death_layer.layer = 30
+	_death_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_death_layer.visible = false
+	add_child(_death_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.10, 0.02, 0.02, 0.86)
+	_death_layer.add_child(bg)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_death_layer.add_child(cc)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	cc.add_child(vb)
+
+	var t := Label.new()
+	t.text = "VOCÊ MORREU"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 46)
+	t.add_theme_color_override("font_color", Color(0.95, 0.22, 0.18))
+	vb.add_child(t)
+
+	var info := Label.new()
+	info.name = "DeathSummary"
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_theme_font_size_override("font_size", 20)
+	info.add_theme_color_override("font_color", Color(0.92, 0.90, 0.84))
+	vb.add_child(info)
+
+	var btn_retry := _make_pause_btn("RECOMEÇAR", true)
+	btn_retry.pressed.connect(func() -> void:
+		get_tree().paused = false
+		Engine.time_scale = 1.0
+		get_tree().reload_current_scene()
+	)
+	vb.add_child(btn_retry)
+
+	var btn_menu := _make_pause_btn("VOLTAR AO MENU", false)
+	btn_menu.pressed.connect(func() -> void:
+		get_tree().paused = false
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
+	vb.add_child(btn_menu)
+
+
+func _on_player_died() -> void:
+	if is_instance_valid(_death_layer):
+		var lbl := _death_layer.find_child("DeathSummary", true, false) as Label
+		if lbl:
+			lbl.text = "Sobreviveu %d dia(s)  •  Eliminou %d zumbi(s)" % [survival_stats.day_count, survival_stats.kills]
+		_death_layer.visible = true
+	get_tree().paused = true
+
+
+# === MULTIPLAYER CO-OP (ENet / LAN) ===
+func _connect_network_signals() -> void:
+	if not has_node("/root/NetManager"):
+		return
+	var nm := get_node("/root/NetManager")
+	nm.status_changed.connect(func(msg: String, _is_err: bool) -> void:
+		touch_controls.show_toast(msg)
+	)
+	nm.peer_left.connect(_on_net_peer_left)
+	nm.player_state_received.connect(_on_net_player_state)
+	nm.zombie_batch_received.connect(_on_net_zombie_batch)
+	nm.zombie_hit_requested.connect(_on_net_zombie_hit_requested)
+	nm.world_action_received.connect(_on_net_world_action)
+	nm.tracer_received.connect(_spawn_tracer)
+	nm.shout_received.connect(func(_id: int, orig: Vector3, nick: String) -> void:
+		_broadcast_noise(orig, 26.0)
+		touch_controls.show_toast("%s gritou: \"EI! AQUI!\"" % nick)
+	)
+	nm.weather_changed_net.connect(func(m: int) -> void:
+		set_weather_mode(m)
+	)
+
+
+func _step_network(delta: float) -> void:
+	if not has_node("/root/NetManager"):
+		return
+	var nm := get_node("/root/NetManager")
+	if not nm.is_online:
+		return
+
+	_net_send_timer += delta
+	if _net_send_timer >= 0.066:   # ~15 Hz
+		_net_send_timer = 0.0
+		nm.send_player_state({
+			"x": player.global_position.x,
+			"y": player.global_position.y,
+			"z": player.global_position.z,
+			"yaw": player.character_model.rotation.y,
+			"outfit": int(player.character_model.outfit),
+			"weapon": int(player.character_model.weapon_type),
+			"move": Vector2(player.velocity.x, player.velocity.z).length() / maxf(player.walk_speed, 0.1),
+			"sprint": player.is_sprinting,
+			"crouch": player.is_crouching,
+			"aim": player.is_aiming,
+			"sit": player.is_sitting,
+			"name": nm.local_name,
+		})
+
+	if nm.is_host:
+		_zombie_sync_timer += delta
+		if _zombie_sync_timer >= 0.085:   # ~12 Hz
+			_zombie_sync_timer = 0.0
+			var batch: Array = []
+			for z in world_builder.zombies:
+				if is_instance_valid(z):
+					batch.append(z.get_net_state())
+			nm.send_zombie_batch(batch)
+
+	# Interpolação suave dos avatares remotos
+	for pid in _remote_players:
+		var rp: Dictionary = _remote_players[pid]
+		var rnode: Node3D = rp["root"]
+		if not is_instance_valid(rnode):
+			continue
+		rnode.global_position = rnode.global_position.lerp(rp["target_pos"], 1.0 - exp(-12.0 * delta))
+		var rmod: ZomboidCharacterModel = rp["model"]
+		rmod.rotation.y = lerp_angle(rmod.rotation.y, float(rp["target_yaw"]), 1.0 - exp(-12.0 * delta))
+		var st: Dictionary = rp["last_state"]
+		var ranim: ZomboidAnimator = rp["anim"]
+		ranim.update_animation(
+			delta,
+			clampf(float(st.get("move", 0.0)), 0.0, 1.0),
+			Vector2(0.0, float(st.get("move", 0.0))),
+			bool(st.get("sprint", false)),
+			bool(st.get("crouch", false)),
+			bool(st.get("aim", false)),
+			bool(st.get("sit", false))
+		)
+
+
+func _on_net_player_state(peer_id: int, st: Dictionary) -> void:
+	if not _remote_players.has(peer_id):
+		var root_n := Node3D.new()
+		root_n.name = "RemotePlayer_%d" % peer_id
+		var mod := ZomboidCharacterModel.new()
+		var anim := ZomboidAnimator.new()
+		var lbl := Label3D.new()
+		lbl.text = str(st.get("name", "Amigo"))
+		lbl.font_size = 32
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.position = Vector3(0.0, 2.05, 0.0)
+		lbl.modulate = Color(0.66, 0.94, 0.56)
+		root_n.add_child(mod)
+		root_n.add_child(anim)
+		root_n.add_child(lbl)
+		add_child(root_n)
+		anim.setup(mod)
+		root_n.global_position = Vector3(float(st["x"]), float(st["y"]), float(st["z"]))
+		_remote_players[peer_id] = {
+			"root": root_n,
+			"model": mod,
+			"anim": anim,
+			"label": lbl,
+			"target_pos": root_n.global_position,
+			"target_yaw": float(st["yaw"]),
+			"last_state": st,
+		}
+	var rp: Dictionary = _remote_players[peer_id]
+	rp["target_pos"] = Vector3(float(st["x"]), float(st["y"]), float(st["z"]))
+	rp["target_yaw"] = float(st["yaw"])
+	rp["last_state"] = st
+	var mod2: ZomboidCharacterModel = rp["model"]
+	if int(mod2.outfit) != int(st.get("outfit", 0)):
+		mod2.outfit = int(st.get("outfit", 0)) as ZomboidCharacterModel.OutfitPreset
+	if int(mod2.weapon_type) != int(st.get("weapon", 0)):
+		mod2.weapon_type = int(st.get("weapon", 0)) as ZomboidCharacterModel.WeaponType
+
+
+func _on_net_peer_left(peer_id: int, _nick: String) -> void:
+	if _remote_players.has(peer_id):
+		var rp: Dictionary = _remote_players[peer_id]
+		if is_instance_valid(rp["root"]):
+			rp["root"].queue_free()
+		_remote_players.erase(peer_id)
+
+
+func _on_net_zombie_batch(states: Array) -> void:
+	var n := mini(states.size(), world_builder.zombies.size())
+	for i in range(n):
+		var z: ZomboidZombie = world_builder.zombies[i]
+		if is_instance_valid(z):
+			z.network_puppet = true
+			z.apply_net_state(states[i])
+
+
+func _on_net_zombie_hit_requested(z_idx: int, dmg: float, knock_dir: Vector3, knock_down: bool, is_crit: bool) -> void:
+	if z_idx >= 0 and z_idx < world_builder.zombies.size():
+		var z: ZomboidZombie = world_builder.zombies[z_idx]
+		if is_instance_valid(z):
+			z.apply_damage(dmg, knock_dir, knock_down, is_crit)
+			_spawn_blood_burst(z.global_position + Vector3(0.0, 1.2, 0.0), knock_dir)
+
+
+func _on_net_world_action(action: String, index: int) -> void:
+	match action:
+		"door":
+			if index >= 0 and index < world_builder.interactive_doors.size():
+				world_builder.toggle_door(world_builder.interactive_doors[index])
+		"generator":
+			world_builder.toggle_generator()
+		"light_switch":
+			world_builder.toggle_house_light_switch()

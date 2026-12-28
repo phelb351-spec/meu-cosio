@@ -2,15 +2,18 @@ class_name ZomboidPlayer
 extends CharacterBody3D
 
 signal attack_performed(origin: Vector3, forward_dir: Vector3, attack_range: float, force: float, is_shove: bool)
+signal firearm_fired(origin: Vector3, forward_dir: Vector3)
+signal reload_requested
+signal shout_requested
 signal state_updated(state_label: String)
 
 @export var walk_speed: float = 2.65
 @export var sprint_speed: float = 5.45
 @export var crouch_speed: float = 1.45
-@export var aim_speed: float = 1.65
+@export var aim_speed: float = 1.75
 @export var acceleration: float = 14.0
 @export var deceleration: float = 16.0
-@export var turn_speed: float = 12.0
+@export var turn_speed: float = 13.0
 @export var gravity: float = 20.0
 
 @onready var character_model: ZomboidCharacterModel = $CharacterModel
@@ -31,11 +34,16 @@ var is_aiming: bool = false
 var is_sprinting: bool = false
 var is_sitting: bool = false
 var flashlight_on: bool = false
+var auto_aim_target: Node3D = null
 
 var _facing_dir: Vector3 = Vector3(0.0, 0.0, 1.0)
 var _last_state_label: String = ""
 var _using_touch_ui: bool = false
 var _personal_aura: OmniLight3D
+var _muzzle_light: OmniLight3D
+var _muzzle_timer: float = 0.0
+var _reloading_timer: float = 0.0
+var _shout_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -55,6 +63,16 @@ func _ready() -> void:
 	_personal_aura.omni_range = 2.8
 	_personal_aura.omni_attenuation = 1.55
 	add_child(_personal_aura)
+
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "MuzzleFlashLight"
+	_muzzle_light.position = Vector3(0.0, 1.25, -0.75)
+	_muzzle_light.light_color = Color(1.0, 0.82, 0.45)
+	_muzzle_light.light_energy = 3.6
+	_muzzle_light.omni_range = 7.5
+	_muzzle_light.visible = false
+	add_child(_muzzle_light)
+
 	_update_model_rotation(1.0)
 
 
@@ -62,6 +80,13 @@ func set_dark_aura(enabled: bool) -> void:
 	if is_instance_valid(_personal_aura):
 		_personal_aura.light_energy = 0.42 if enabled else 0.0
 		_personal_aura.visible = enabled
+
+
+func trigger_muzzle_flash() -> void:
+	if is_instance_valid(_muzzle_light):
+		_muzzle_light.position = _facing_dir * 0.72 + Vector3(0.0, 1.22, 0.0)
+		_muzzle_light.visible = true
+		_muzzle_timer = 0.065
 
 
 func set_camera_rig(cam: ZomboidCamera) -> void:
@@ -74,19 +99,72 @@ func set_virtual_move(vec: Vector2) -> void:
 		_using_touch_ui = true
 
 
+func get_weapon_stats() -> Dictionary:
+	match character_model.weapon_type:
+		ZomboidCharacterModel.WeaponType.BASEBALL_BAT:
+			return {"name": "Taco", "dmg": 34.0, "reach": 2.15, "arc": 0.34, "knock_chance": 0.44, "force": 1.22, "swing": 0.38, "stamina": 7.0, "noise": 7.5, "max_hits": 2, "firearm": false}
+		ZomboidCharacterModel.WeaponType.PISTOL_SUPPRESSED:
+			return {"name": "Pistola", "dmg": 52.0, "reach": 18.0, "arc": 0.94, "knock_chance": 0.32, "force": 1.10, "swing": 0.24, "stamina": 2.0, "noise": 11.5, "max_hits": 1, "firearm": true}
+		ZomboidCharacterModel.WeaponType.CROWBAR:
+			return {"name": "Pé de Cabra", "dmg": 28.0, "reach": 1.98, "arc": 0.42, "knock_chance": 0.36, "force": 1.05, "swing": 0.32, "stamina": 5.5, "noise": 6.5, "max_hits": 1, "firearm": false}
+		ZomboidCharacterModel.WeaponType.SLEDGEHAMMER:
+			return {"name": "Marreta", "dmg": 64.0, "reach": 2.35, "arc": 0.25, "knock_chance": 0.88, "force": 1.75, "swing": 0.58, "stamina": 13.5, "noise": 10.5, "max_hits": 3, "firearm": false}
+		_:
+			return {"name": "Desarmado", "dmg": 18.0, "reach": 1.55, "arc": 0.45, "knock_chance": 0.58, "force": 0.92, "swing": 0.30, "stamina": 4.5, "noise": 4.5, "max_hits": 1, "firearm": false}
+
+
+func face_toward_target_if_touch() -> void:
+	if is_instance_valid(auto_aim_target):
+		var d := auto_aim_target.global_position - global_position
+		d.y = 0.0
+		if d.length_squared() > 0.04:
+			_facing_dir = d.normalized()
+			_update_model_rotation(1.0)
+
+
 func request_attack() -> void:
+	if _reloading_timer > 0.0:
+		return
 	if is_sitting:
 		is_sitting = false
+	face_toward_target_if_touch()
+	var st := get_weapon_stats()
+	if bool(st["firearm"]):
+		if animator.is_performing_action():
+			return
+		animator.swing_duration = float(st["swing"])
+		firearm_fired.emit(global_position, _facing_dir)
+		return
 	if character_model.weapon_type == ZomboidCharacterModel.WeaponType.UNARMED:
+		animator.shove_duration = 0.30
 		animator.trigger_shove()
 	else:
+		animator.swing_duration = float(st["swing"])
 		animator.trigger_swing()
 
 
 func request_shove() -> void:
 	if is_sitting:
 		is_sitting = false
+	face_toward_target_if_touch()
+	animator.shove_duration = 0.32
 	animator.trigger_shove()
+
+
+func request_reload() -> void:
+	if _reloading_timer > 0.0:
+		return
+	if character_model.weapon_type != ZomboidCharacterModel.WeaponType.PISTOL_SUPPRESSED:
+		return
+	_reloading_timer = 1.15
+	reload_requested.emit()
+
+
+func request_shout() -> void:
+	if _shout_cooldown > 0.0:
+		return
+	_shout_cooldown = 1.8
+	shout_requested.emit()
 
 
 func toggle_crouch() -> bool:
@@ -137,10 +215,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		request_shove()
 	elif event.is_action_pressed("attack"):
 		request_attack()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R:
+			request_reload()
+		elif event.keycode == KEY_Q:
+			request_shout()
 
 
 func _physics_process(delta: float) -> void:
-	# 1. Ler entrada combinada (Teclado + Joystick Virtual na Tela)
+	if _muzzle_timer > 0.0:
+		_muzzle_timer -= delta
+		if _muzzle_timer <= 0.0 and is_instance_valid(_muzzle_light):
+			_muzzle_light.visible = false
+	if _reloading_timer > 0.0:
+		_reloading_timer = maxf(0.0, _reloading_timer - delta)
+	if _shout_cooldown > 0.0:
+		_shout_cooldown = maxf(0.0, _shout_cooldown - delta)
+
 	var kb_input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var screen_input := kb_input
 	if virtual_move.length_squared() > kb_input.length_squared():
@@ -151,21 +242,17 @@ func _physics_process(delta: float) -> void:
 	if screen_input.length() > 1.0:
 		screen_input = screen_input.normalized()
 
-	# Levantar automaticamente ao mover-se
 	if is_sitting and screen_input.length() > 0.12:
 		is_sitting = false
 
-	# Estados de mira e corrida
 	var input_aim := Input.is_action_pressed("aim") or virtual_aim
 	is_aiming = input_aim and not is_sitting
 
 	var input_sprint := Input.is_action_pressed("sprint") or virtual_sprint
 	is_sprinting = input_sprint and not is_aiming and not is_crouching and not is_sitting and screen_input.length() > 0.15
 
-	# 2. Converter movimento de tela para o plano XZ isométrico da câmera
 	var world_move_dir := _screen_input_to_world(screen_input)
 
-	# 3. Calcular velocidade alvo conforme postura (estilo Project Zomboid)
 	var max_speed := walk_speed
 	if is_sitting:
 		max_speed = 0.0
@@ -190,7 +277,6 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# 4. Direção que o personagem olha (Mouse ao mirar no PC, ou direção do movimento)
 	if is_aiming and not _using_touch_ui and is_instance_valid(camera_rig):
 		var mouse_pos := get_viewport().get_mouse_position()
 		var hit_point: Variant = camera_rig.screen_to_ground_point(mouse_pos, global_position.y)
@@ -199,13 +285,17 @@ func _physics_process(delta: float) -> void:
 			to_mouse.y = 0.0
 			if to_mouse.length_squared() > 0.04:
 				_facing_dir = to_mouse.normalized()
+	elif is_aiming and _using_touch_ui and is_instance_valid(auto_aim_target):
+		var to_z := auto_aim_target.global_position - global_position
+		to_z.y = 0.0
+		if to_z.length_squared() > 0.04:
+			_facing_dir = to_z.normalized()
 	elif world_move_dir.length_squared() > 0.02:
 		_facing_dir = world_move_dir.normalized()
 
 	var rot_speed := turn_speed * (1.35 if is_aiming else 1.0)
 	_update_model_rotation(1.0 - exp(-rot_speed * delta))
 
-	# Look-ahead suave da câmera ao mirar
 	if is_instance_valid(camera_rig):
 		camera_rig.set_aim_look_ahead(_facing_dir, is_aiming)
 
@@ -214,7 +304,6 @@ func _physics_process(delta: float) -> void:
 		if is_aiming:
 			aim_indicator.rotation.y = character_model.rotation.y
 
-	# 5. Atualizar animador Project Zomboid com velocidade local (para strafe/recuo em combate)
 	var current_speed := Vector2(velocity.x, velocity.z).length()
 	var denom := maxf(max_speed, 0.01)
 	var move_ratio := clampf(current_speed / denom, 0.0, 1.0) if max_speed > 0.01 else 0.0
@@ -241,6 +330,8 @@ func _physics_process(delta: float) -> void:
 	)
 
 	var label := animator.get_state_name()
+	if _reloading_timer > 0.0:
+		label = "RECARREGANDO..."
 	if label != _last_state_label:
 		_last_state_label = label
 		state_updated.emit(label)
@@ -256,7 +347,6 @@ func _screen_input_to_world(screen_input: Vector2) -> Vector3:
 		cam_right = camera_rig.get_screen_right_xz()
 		cam_up = camera_rig.get_screen_up_xz()
 
-	# Input.get_vector retorna y negativo para "cima" (W/Up)
 	var world_dir := cam_right * screen_input.x + cam_up * (-screen_input.y)
 	world_dir.y = 0.0
 	return world_dir
@@ -270,23 +360,9 @@ func _update_model_rotation(weight: float) -> void:
 
 
 func _on_attack_hit_frame() -> void:
-	var reach := 1.75
-	var force := 1.0
-	match character_model.weapon_type:
-		ZomboidCharacterModel.WeaponType.BASEBALL_BAT:
-			reach = 1.85
-			force = 1.15
-		ZomboidCharacterModel.WeaponType.CROWBAR:
-			reach = 1.75
-			force = 1.05
-		ZomboidCharacterModel.WeaponType.SLEDGEHAMMER:
-			reach = 2.05
-			force = 1.65
-		_:
-			reach = 1.35
-			force = 0.85
-	attack_performed.emit(global_position, _facing_dir, reach, force, false)
+	var st := get_weapon_stats()
+	attack_performed.emit(global_position, _facing_dir, float(st["reach"]), float(st["force"]), false)
 
 
 func _on_shove_hit_frame() -> void:
-	attack_performed.emit(global_position, _facing_dir, 1.55, 1.35, true)
+	attack_performed.emit(global_position, _facing_dir, 1.65, 1.25, true)
