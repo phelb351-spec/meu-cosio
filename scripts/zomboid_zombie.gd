@@ -5,6 +5,7 @@ extends CharacterBody3D
 signal attacked_player(damage: float)
 signal attacked_player_wound(target: Node3D, damage: float, wound_type: String)
 signal alerted_nearby(origin: Vector3, radius: float)
+signal jumpscare_triggered
 signal died(zombie: ZomboidZombie)
 
 enum AIState {
@@ -22,6 +23,7 @@ enum AIState {
 enum Archetype {
 	SHAMBLER,
 	FAST_SHAMBLER,
+	SPRINTER,
 	CRAWLER,
 }
 
@@ -40,6 +42,8 @@ var target_player: Node3D
 var target_candidates: Array[Node3D] = []
 var all_zombies_ref: Array = []
 var _visual_seed: int = 0
+var _jumpscare_fired: bool = false
+var is_previous_player_corpse: bool = false
 
 var _rig: Node3D
 var _shadow: MeshInstance3D
@@ -81,13 +85,21 @@ func _ready() -> void:
 	collision_mask = 1 | 2 | 4 | 8
 	_visual_seed = int(abs(position.x * 37.0 + position.z * 91.0)) + 7
 	_rng.seed = _visual_seed
+	var sprinter_ch := 0.12
+	if has_node("/root/PZConfig"):
+		sprinter_ch = float(get_node("/root/PZConfig").sandbox.get("sprinters_chance", 0.12))
 	var roll := _rng.randf()
-	if roll < 0.12:
+	if roll < 0.10:
 		archetype = Archetype.CRAWLER
 		max_hp = 78.0
 		walk_speed = 0.45
 		chase_speed = 0.68
-	elif roll < 0.42:
+	elif roll < 0.10 + sprinter_ch:
+		archetype = Archetype.SPRINTER
+		max_hp = 92.0
+		walk_speed = 1.25
+		chase_speed = 3.25
+	elif roll < 0.48:
 		archetype = Archetype.FAST_SHAMBLER
 		max_hp = 105.0
 		walk_speed = 1.05
@@ -469,6 +481,9 @@ func _scan_for_players() -> void:
 		_investigate_pos = best.global_position
 		_has_investigate = true
 		_memory_timer = 7.5
+		if not _jumpscare_fired and best_d < 5.5:
+			_jumpscare_fired = true
+			jumpscare_triggered.emit()
 		ai_state = AIState.CHASE
 		if _alert_cooldown <= 0.0:
 			_alert_cooldown = 4.5

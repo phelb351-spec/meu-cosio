@@ -14,6 +14,7 @@ var _btn_weather: Button
 var _btn_spawn: Button
 var _controls_overlay: PanelContainer
 var _mp_overlay: PanelContainer
+var _sandbox_overlay: PanelContainer
 var _mp_name_edit: LineEdit
 var _mp_ip_edit: LineEdit
 var _mp_port_edit: LineEdit
@@ -92,10 +93,10 @@ func _build_ui() -> void:
 
 	var tips := Label.new()
 	tips.text = (
-		"• NOVO v9: Chão sem tremer (mipmaps ETC2 + textura calma estilo PZ).\n"
-		+ "• ZUMBIS PZ: Visão frontal 140°, audição, memória, horda separada, rastejantes e ferimentos (Arranhão, Laceração, Mordida).\n"
-		+ "• COMBATE PZ: Pisão em zumbi caído, ataque pelas costas, pistola com recarga [R], grito [Q] para atrair horda e anel de mira verde/vermelho!\n"
-		+ "• MULTIPLAYER LAN: Crie uma sala ou conecte via IP na mesma rede Wi-Fi!"
+		"• NOVO v10: Áudio procedural completo (passos, tiro, impacto, chuva, trovão, alarme, helicóptero e susto!).\n"
+		+ "• SAÚDE & CORPO: 12 partes do corpo, bandagem suja, costura, tala, dor, febre, fadiga, sono/pesadelo, exercício e skills/XP.\n"
+		+ "• BASE & SOBREVIVÊNCIA: Barricada, desmontar móvel, corda de lençol, coletor de chuva, ferver água, horta, molotov/fogueira, TV/VHS e Safehouse.\n"
+		+ "• SANDBOX & CO-OP LAN: Profissões, traços, Sprinters, Multi-Hit e Multiplayer ENet Wi-Fi!"
 	)
 	tips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tips.add_theme_font_size_override("font_size", 15)
@@ -146,6 +147,13 @@ func _build_ui() -> void:
 	btn_mp.pressed.connect(func() -> void: _mp_overlay.visible = true)
 	vbox.add_child(btn_mp)
 
+	var btn_sb := _make_menu_button("PERSONAGEM & SANDBOX", false)
+	btn_sb.pressed.connect(func() -> void:
+		if is_instance_valid(_sandbox_overlay):
+			_sandbox_overlay.visible = true
+	)
+	vbox.add_child(btn_sb)
+
 	_btn_weather = _make_menu_button("", false)
 	_btn_weather.pressed.connect(_on_cycle_weather)
 	vbox.add_child(_btn_weather)
@@ -167,7 +175,7 @@ func _build_ui() -> void:
 	vbox.add_child(flex)
 
 	var ver := Label.new()
-	ver.text = "v9 • Godot 4.3 Android / PC • Co-op ENet"
+	ver.text = "v10 • 100 Sistemas PZ • Android / PC Co-op"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.55, 0.58, 0.52))
 	vbox.add_child(ver)
@@ -175,6 +183,7 @@ func _build_ui() -> void:
 	_refresh_option_labels()
 	_build_controls_overlay()
 	_build_multiplayer_overlay()
+	_build_sandbox_overlay()
 
 
 func _make_menu_button(label_text: String, primary: bool) -> Button:
@@ -416,3 +425,133 @@ func _build_multiplayer_overlay() -> void:
 	close_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close_btn.pressed.connect(func() -> void: _mp_overlay.visible = false)
 	mv.add_child(close_btn)
+
+
+func _build_sandbox_overlay() -> void:
+	_sandbox_overlay = PanelContainer.new()
+	_sandbox_overlay.visible = false
+	_sandbox_overlay.anchor_left = 0.14
+	_sandbox_overlay.anchor_top = 0.08
+	_sandbox_overlay.anchor_right = 0.86
+	_sandbox_overlay.anchor_bottom = 0.92
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.075, 0.065, 0.97)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(0.68, 0.20, 0.16)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	sb.corner_radius_bottom_right = 8
+	sb.corner_radius_bottom_left = 8
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	_sandbox_overlay.add_theme_stylebox_override("panel", sb)
+	add_child(_sandbox_overlay)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_sandbox_overlay.add_child(v)
+
+	var title := Label.new()
+	title.text = "PERSONAGEM, TRAÇOS & SANDBOX"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.88, 0.72))
+	v.add_child(title)
+
+	var pts_lbl := Label.new()
+	pts_lbl.add_theme_color_override("font_color", Color(0.72, 0.94, 0.64))
+	v.add_child(pts_lbl)
+
+	if not has_node("/root/PZConfig"):
+		return
+	var cfg := get_node("/root/PZConfig")
+
+	var prof_btn := _make_menu_button("", false)
+	var refresh_all := func() -> void:
+		prof_btn.text = "PROFISSÃO: %s — %s" % [cfg.profession, cfg.PROFESSIONS[cfg.profession]["desc"]]
+		pts_lbl.text = "Pontos de Traço: %d   |   Traços ativos: %s" % [
+			cfg.get_trait_points(),
+			"Nenhum" if cfg.active_traits.is_empty() else ", ".join(cfg.active_traits),
+		]
+	prof_btn.pressed.connect(func() -> void:
+		var keys: Array = cfg.PROFESSIONS.keys()
+		var idx := (keys.find(cfg.profession) + 1) % keys.size()
+		cfg.profession = keys[idx]
+		refresh_all.call()
+	)
+	v.add_child(prof_btn)
+
+	var tg := GridContainer.new()
+	tg.columns = 2
+	tg.add_theme_constant_override("h_separation", 8)
+	tg.add_theme_constant_override("v_separation", 6)
+	v.add_child(tg)
+	for tname in cfg.TRAITS.keys():
+		var td: Dictionary = cfg.TRAITS[tname]
+		var tb := _make_menu_button("%s (%+d): %s" % [tname, -int(td["cost"]), td["desc"]], false)
+		tb.custom_minimum_size = Vector2(0, 38)
+		tb.add_theme_font_size_override("font_size", 13)
+		var tn: String = tname
+		tb.pressed.connect(func() -> void:
+			cfg.toggle_trait(tn)
+			refresh_all.call()
+		)
+		tg.add_child(tb)
+
+	# Opções Sandbox (#99)
+	var sg := GridContainer.new()
+	sg.columns = 2
+	sg.add_theme_constant_override("h_separation", 8)
+	sg.add_theme_constant_override("v_separation", 6)
+	v.add_child(sg)
+
+	var b_mh := _make_menu_button("Multi-Hit: ON", false)
+	b_mh.custom_minimum_size = Vector2(0, 38)
+	b_mh.add_theme_font_size_override("font_size", 13)
+	b_mh.pressed.connect(func() -> void:
+		cfg.sandbox["multi_hit"] = not bool(cfg.sandbox["multi_hit"])
+		b_mh.text = "Multi-Hit: " + ("ON" if bool(cfg.sandbox["multi_hit"]) else "OFF")
+	)
+	sg.add_child(b_mh)
+
+	var b_spr := _make_menu_button("Sprinters: 12%", false)
+	b_spr.custom_minimum_size = Vector2(0, 38)
+	b_spr.add_theme_font_size_override("font_size", 13)
+	b_spr.pressed.connect(func() -> void:
+		var cur := float(cfg.sandbox["sprinters_chance"])
+		cur = 0.0 if cur > 0.3 else (0.50 if cur > 0.05 else 0.12)
+		cfg.sandbox["sprinters_chance"] = cur
+		b_spr.text = "Sprinters: %d%%" % int(cur * 100.0)
+	)
+	sg.add_child(b_spr)
+
+	var b_inf := _make_menu_button("Infecção: Só Mordida", false)
+	b_inf.custom_minimum_size = Vector2(0, 38)
+	b_inf.add_theme_font_size_override("font_size", 13)
+	b_inf.pressed.connect(func() -> void:
+		var m := str(cfg.sandbox["infection_mode"])
+		m = "all_wounds" if m == "bite_only" else ("none" if m == "all_wounds" else "bite_only")
+		cfg.sandbox["infection_mode"] = m
+		b_inf.text = "Infecção: " + ("Só Mordida" if m == "bite_only" else ("Todos Ferim." if m == "all_wounds" else "Desativada"))
+	)
+	sg.add_child(b_inf)
+
+	var b_heli := _make_menu_button("Helicóptero: ON", false)
+	b_heli.custom_minimum_size = Vector2(0, 38)
+	b_heli.add_theme_font_size_override("font_size", 13)
+	b_heli.pressed.connect(func() -> void:
+		cfg.sandbox["helicopter_event"] = not bool(cfg.sandbox["helicopter_event"])
+		b_heli.text = "Helicóptero: " + ("ON" if bool(cfg.sandbox["helicopter_event"]) else "OFF")
+	)
+	sg.add_child(b_heli)
+
+	refresh_all.call()
+
+	var close_btn := _make_menu_button("SALVAR E VOLTAR", true)
+	close_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close_btn.pressed.connect(func() -> void: _sandbox_overlay.visible = false)
+	v.add_child(close_btn)

@@ -25,6 +25,9 @@ signal flashlight_toggled
 signal menu_pressed
 signal reload_pressed
 signal shout_pressed
+signal panel_requested
+signal speed_cycle_requested
+signal mute_toggled
 
 @onready var joystick_area: Control = $HUDRoot/JoystickArea
 @onready var joystick_knob: Panel = $HUDRoot/JoystickArea/Knob
@@ -207,6 +210,56 @@ func _mount_minimap() -> void:
 	reload_btn.add_theme_stylebox_override("normal", rsb)
 	reload_btn.pressed.connect(func() -> void: reload_pressed.emit())
 	$HUDRoot.add_child(reload_btn)
+
+	var panels_btn := Button.new()
+	panels_btn.name = "BtnPanels"
+	panels_btn.text = "SOBREV."
+	panels_btn.anchor_left = 1.0
+	panels_btn.anchor_top = 0.0
+	panels_btn.anchor_right = 1.0
+	panels_btn.anchor_bottom = 0.0
+	panels_btn.offset_left = -472.0
+	panels_btn.offset_top = 10.0
+	panels_btn.offset_right = -396.0
+	panels_btn.offset_bottom = 44.0
+	panels_btn.add_theme_font_size_override("font_size", 12)
+	var psb := msb.duplicate() as StyleBoxFlat
+	psb.border_color = Color(0.55, 0.72, 0.90, 0.90)
+	panels_btn.add_theme_stylebox_override("normal", psb)
+	panels_btn.pressed.connect(func() -> void: panel_requested.emit())
+	$HUDRoot.add_child(panels_btn)
+
+	var speed_btn := Button.new()
+	speed_btn.name = "BtnSpeed"
+	speed_btn.text = "1x"
+	speed_btn.anchor_left = 1.0
+	speed_btn.anchor_top = 0.0
+	speed_btn.anchor_right = 1.0
+	speed_btn.anchor_bottom = 0.0
+	speed_btn.offset_left = -522.0
+	speed_btn.offset_top = 10.0
+	speed_btn.offset_right = -480.0
+	speed_btn.offset_bottom = 44.0
+	speed_btn.add_theme_font_size_override("font_size", 12)
+	speed_btn.add_theme_stylebox_override("normal", msb)
+	speed_btn.pressed.connect(func() -> void: speed_cycle_requested.emit())
+	$HUDRoot.add_child(speed_btn)
+
+	var mute_btn := Button.new()
+	mute_btn.name = "BtnMute"
+	mute_btn.text = "SOM"
+	mute_btn.anchor_left = 1.0
+	mute_btn.anchor_top = 0.0
+	mute_btn.anchor_right = 1.0
+	mute_btn.anchor_bottom = 0.0
+	mute_btn.offset_left = -576.0
+	mute_btn.offset_top = 10.0
+	mute_btn.offset_right = -530.0
+	mute_btn.offset_bottom = 44.0
+	mute_btn.add_theme_font_size_override("font_size", 12)
+	mute_btn.add_theme_stylebox_override("normal", msb)
+	mute_btn.pressed.connect(func() -> void: mute_toggled.emit())
+	$HUDRoot.add_child(mute_btn)
 
 
 func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:

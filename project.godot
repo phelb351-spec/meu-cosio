@@ -14,6 +14,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 NetManager="*res://scripts/net_manager.gd"
+PZAudio="*res://scripts/pz_audio.gd"
+PZConfig="*res://scripts/pz_config.gd"
 
 [display]
 

@@ -38,6 +38,10 @@ var _remote_players: Dictionary = {}   # peer_id -> {"root", "model", "anim", "l
 var _net_send_timer: float = 0.0
 var _zombie_sync_timer: float = 0.0
 var _hitstop_timer: float = 0.0
+var pz_systems: PZSystems = null
+var pz_panels: PZPanels = null
+var _speed_modes: Array[float] = [1.0, 2.0, 3.0]
+var _speed_idx: int = 0
 
 
 func _ready() -> void:
@@ -55,14 +59,40 @@ func _ready() -> void:
 	player.firearm_fired.connect(_on_firearm_fired)
 	player.reload_requested.connect(_on_reload_requested)
 	player.shout_requested.connect(_on_shout_requested)
+	player.animator.footstep_triggered.connect(_on_player_footstep)
 	survival_stats.stats_changed.connect(_on_stats_changed)
 	survival_stats.status_message.connect(touch_controls.show_toast)
 	survival_stats.player_died.connect(_on_player_died)
 
+	# Sistemas PZ de mundo, base, clima, eventos meta, fogo e horta
+	pz_systems = PZSystems.new()
+	pz_systems.name = "PZSystems"
+	add_child(pz_systems)
+	pz_systems.setup(player, survival_stats, world_builder)
+	pz_systems.world_toast.connect(touch_controls.show_toast)
+	pz_systems.broadcast_noise.connect(_broadcast_noise)
+
 	# Conectar veículos e zumbis do mundo
 	for car in world_builder.vehicles:
 		car.noise_emitted.connect(_broadcast_noise)
-		car.vehicle_impact.connect(func(f: float) -> void: camera_rig.add_shake(0.18 * f))
+		car.vehicle_impact.connect(func(f: float) -> void:
+			camera_rig.add_shake(0.18 * f)
+			if f > 0.65:
+				survival_stats.take_damage(10.0 * f, "fracture", "Tórax")
+		)
+
+	# Spawn do próprio cadáver anterior (#79)!
+	if has_node("/root/PZConfig"):
+		var cfg := get_node("/root/PZConfig")
+		if not cfg.previous_corpse.is_empty() and not bool(cfg.previous_corpse.get("spawned", false)):
+			cfg.previous_corpse["spawned"] = true
+			var rev := ZomboidZombie.new()
+			rev.name = "PreviousSurvivorZombie"
+			rev.position = cfg.previous_corpse["pos"]
+			rev.is_previous_player_corpse = true
+			world_builder.add_child(rev)
+			world_builder.zombies.append(rev)
+			touch_controls.show_toast("Seu sobrevivente anterior (%s) vagueia por aí..." % str(cfg.previous_corpse.get("name", "Você")))
 
 	for zi in range(world_builder.zombies.size()):
 		var z: ZomboidZombie = world_builder.zombies[zi]
@@ -71,12 +101,16 @@ func _ready() -> void:
 		z.all_zombies_ref = world_builder.zombies
 		z.attacked_player_wound.connect(_on_zombie_attacked_wound)
 		z.alerted_nearby.connect(_broadcast_noise)
+		z.jumpscare_triggered.connect(func() -> void:
+			if has_node("/root/PZAudio"):
+				get_node("/root/PZAudio").play_sfx("jumpscare", -6.0, 0.04)
+		)
 		z.died.connect(_on_zombie_died)
 		if has_node("/root/NetManager"):
 			var nm_z := get_node("/root/NetManager")
 			z.network_puppet = nm_z.is_online and not nm_z.is_host
 
-	# Adicionar caixa de munição perto da garagem/varanda caso ainda não exista
+	# Caixa de munição perto da garagem
 	world_builder.loot_crates.append({
 		"pos": Vector3(-6.2, 0.0, -7.8),
 		"label": "Caixa de Munição 9mm",
@@ -85,6 +119,19 @@ func _ready() -> void:
 		"item_name": "Balas 9mm",
 		"looted": false,
 	})
+
+	# Painel unificado PZ (Corpo / Mochila / Criar & Base / Mapa / Rede & Chat)
+	pz_panels = PZPanels.new()
+	pz_panels.name = "PZPanels"
+	add_child(pz_panels)
+	pz_panels.setup(survival_stats, pz_systems, player, func() -> ZomboidVehicle:
+		return _active_vehicle if _active_vehicle != null else _nearby_vehicle
+	)
+	pz_panels.chat_sent.connect(func(mode: String, msg: String) -> void:
+		var r := 6.0 if mode == "Sussurrar" else (26.0 if mode == "Gritar" else 13.0)
+		_broadcast_noise(player.global_position, r)
+		touch_controls.show_toast("[%s] %s" % [mode, msg])
+	)
 
 	# Conectar UI / HUD mobile estilo Project Zomboid
 	touch_controls.move_vector_changed.connect(_on_virtual_move)
@@ -112,6 +159,9 @@ func _ready() -> void:
 	touch_controls.menu_pressed.connect(_toggle_pause_menu)
 	touch_controls.reload_pressed.connect(player.request_reload)
 	touch_controls.shout_pressed.connect(player.request_shout)
+	touch_controls.panel_requested.connect(func() -> void: pz_panels.toggle_open())
+	touch_controls.speed_cycle_requested.connect(_on_speed_cycle)
+	touch_controls.mute_toggled.connect(_on_mute_toggled)
 
 	_connect_network_signals()
 	_build_pause_menu()
@@ -122,10 +172,8 @@ func _ready() -> void:
 	_on_stats_changed()
 	if has_node("/root/NetManager") and get_node("/root/NetManager").is_online:
 		touch_controls.show_toast("Co-op ativo: %s" % get_node("/root/NetManager").get_connection_summary())
-	elif bool(get_tree().get_meta("spawn_outside", false)):
-		touch_controls.show_toast("Dia 1 — Rua Suburbana. [ATQ] combate/pisão, [Q] gritar, [R] recarregar!")
 	else:
-		touch_controls.show_toast("Dia 1 — Casa Inicial. Saia pelo capacho à direita ou pause no MENU!")
+		touch_controls.show_toast("v10 ativo! Abra SOBREV. para Corpo, Mochila, Criar/Base, Mapa e Chat!")
 
 
 func _notification(what: int) -> void:
@@ -135,8 +183,15 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		_toggle_pause_menu()
+		if is_instance_valid(pz_panels) and pz_panels.visible:
+			pz_panels.visible = false
+		else:
+			_toggle_pause_menu()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+		if is_instance_valid(pz_panels):
+			pz_panels.toggle_open()
 		return
 	if _pause_open:
 		return
@@ -327,11 +382,31 @@ func _physics_process(delta: float) -> void:
 	var look_dir := _active_vehicle.get_forward_dir() if _active_vehicle != null else player._facing_dir
 	touch_controls.update_minimap(focus_pos, look_dir, v_positions, z_positions)
 
+	var is_raining := _weather_mode == WeatherMode.RAINY_NIGHT_FOG or _weather_mode == WeatherMode.BLACKOUT_NIGHT
+	var is_inside := _active_vehicle == null and world_builder.is_player_inside_house(focus_pos)
+	if has_node("/root/PZAudio"):
+		var pza := get_node("/root/PZAudio")
+		pza.set_rain_active(is_raining, is_inside)
+		pza.set_tension_level(clampf(float(nearby_z) / 3.0, 0.0, 1.0))
+
+	if player.flashlight_on and _active_vehicle == null:
+		if not survival_stats.drain_flashlight_battery(delta, true):
+			player.toggle_flashlight()
+			touch_controls.set_flashlight_label(false)
+
+	var corpse_n := 0.0
+	if is_instance_valid(pz_systems):
+		pz_systems.step(delta, is_raining, _weather_mode == WeatherMode.RAINY_NIGHT_FOG)
+		corpse_n = pz_systems.get_corpse_nausea_at(focus_pos)
+
 	survival_stats.update_stats(
 		delta,
 		player.is_sprinting and _active_vehicle == null,
 		player.is_sitting and _active_vehicle == null,
-		nearby_z
+		nearby_z,
+		is_raining,
+		is_inside,
+		corpse_n
 	)
 
 	_update_vision_cone(focus_pos)
@@ -515,6 +590,8 @@ func _honk_vehicle_horn() -> void:
 	if _active_vehicle == null:
 		return
 	_active_vehicle.honk_horn()
+	if has_node("/root/PZAudio"):
+		get_node("/root/PZAudio").play_sfx("horn", -5.0, 0.04)
 	camera_rig.add_shake(0.06)
 	touch_controls.show_toast("Buzinou! (Atraindo zumbis próximos)")
 
@@ -775,6 +852,9 @@ func _on_player_attack_performed(
 	var got_crit_or_kill := false
 	var hits := 0
 	var max_hits := 1 if is_shove else int(st["max_hits"])
+	if has_node("/root/PZConfig") and not bool(get_node("/root/PZConfig").sandbox.get("multi_hit", true)):
+		max_hits = 1
+	var dmg_mult := survival_stats.get_combat_damage_mult()
 
 	for dummy in world_builder.dummies:
 		if not is_instance_valid(dummy):
@@ -832,7 +912,10 @@ func _on_player_attack_performed(
 		else:
 			label_txt = "-%d" % int(dmg) if not is_shove else "EMPURRO!"
 
+		dmg *= dmg_mult
 		var do_knock := is_shove or (not downed and randf() < float(st["knock_chance"]))
+		if has_node("/root/PZAudio"):
+			get_node("/root/PZAudio").play_sfx("stomp" if downed else ("shove" if is_shove else "melee_hit"), -3.0, 0.10)
 		if has_node("/root/NetManager") and get_node("/root/NetManager").is_online and not get_node("/root/NetManager").is_host:
 			get_node("/root/NetManager").send_zombie_hit(z.net_id, dmg, knock_dir, do_knock, is_crit)
 			z.show_floating_text(label_txt, label_col)
@@ -861,6 +944,8 @@ func _on_firearm_fired(origin: Vector3, forward_dir: Vector3) -> void:
 	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z).normalized()
 	player.trigger_muzzle_flash()
 	player.animator.trigger_swing()
+	if has_node("/root/PZAudio"):
+		get_node("/root/PZAudio").play_sfx("gunshot_sup", -3.0, 0.06)
 	camera_rig.add_shake(0.09)
 	_broadcast_noise(origin, float(st["noise"]))
 
@@ -914,14 +999,19 @@ func _on_reload_requested() -> void:
 
 
 func _on_shout_requested() -> void:
-	_broadcast_noise(player.global_position, 26.0)
+	var sneaking := player.is_crouching
+	var shout_txt := "psst!" if sneaking else "EI! AQUI!"
+	var radius := 6.5 if sneaking else 26.0
+	_broadcast_noise(player.global_position, radius)
+	if has_node("/root/PZAudio"):
+		get_node("/root/PZAudio").play_sfx("whisper" if sneaking else "shout", -6.0 if sneaking else -3.0, 0.08)
 	if has_node("/root/NetManager"):
 		get_node("/root/NetManager").send_shout(player.global_position)
-	touch_controls.show_toast("Você gritou: \"EI! AQUI!\" (Atraindo zumbis por perto)")
+	touch_controls.show_toast("Você sussurrou: \"psst!\" (furtivo)" if sneaking else "Você gritou: \"EI! AQUI!\" (Atraindo zumbis!)")
 	var lbl := Label3D.new()
-	lbl.text = "EI! AQUI!"
-	lbl.font_size = 40
-	lbl.modulate = Color(1.0, 0.88, 0.30)
+	lbl.text = shout_txt
+	lbl.font_size = 34 if sneaking else 42
+	lbl.modulate = Color(0.75, 0.90, 0.72) if sneaking else Color(1.0, 0.88, 0.30)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
 	lbl.position = player.global_position + Vector3(0.0, 2.15, 0.0)
@@ -931,6 +1021,38 @@ func _on_shout_requested() -> void:
 	tw.tween_property(lbl, "position:y", lbl.position.y + 0.85, 0.9)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.9)
 	tw.chain().tween_callback(lbl.queue_free)
+
+
+func _on_player_footstep() -> void:
+	if not has_node("/root/PZAudio") or _active_vehicle != null:
+		return
+	var pza := get_node("/root/PZAudio")
+	if world_builder.is_player_inside_house(player.global_position):
+		pza.play_sfx("step_wood", -16.0 if player.is_crouching else -11.0, 0.12)
+	elif player.global_position.z < -14.0 and player.global_position.z > -22.0:
+		pza.play_sfx("step_asphalt", -16.0 if player.is_crouching else -11.0, 0.10)
+	else:
+		pza.play_sfx("step_grass", -18.0 if player.is_crouching else -13.0, 0.14)
+
+
+func _on_speed_cycle() -> void:
+	_speed_idx = (_speed_idx + 1) % _speed_modes.size()
+	survival_stats.sim_speed = _speed_modes[_speed_idx]
+	var sb := touch_controls.find_child("BtnSpeed", true, false) as Button
+	if sb:
+		sb.text = "%dx" % int(_speed_modes[_speed_idx])
+	touch_controls.show_toast("Velocidade do tempo: %dx" % int(_speed_modes[_speed_idx]))
+
+
+func _on_mute_toggled() -> void:
+	if not has_node("/root/PZAudio"):
+		return
+	var pza := get_node("/root/PZAudio")
+	pza.set_muted(not pza.muted)
+	var mb := touch_controls.find_child("BtnMute", true, false) as Button
+	if mb:
+		mb.text = "MUDO" if pza.muted else "SOM"
+	touch_controls.show_toast("Áudio mutado" if pza.muted else "Áudio ativado")
 
 
 func _refresh_weapon_ammo_hud() -> void:
@@ -1048,10 +1170,13 @@ func _build_death_screen() -> void:
 
 
 func _on_player_died() -> void:
+	if has_node("/root/PZConfig"):
+		var pname: String = str(get_node("/root/NetManager").local_name) if has_node("/root/NetManager") else "Você"
+		get_node("/root/PZConfig").save_dead_survivor(player.global_position, pname, int(player.character_model.outfit), survival_stats.inventory)
 	if is_instance_valid(_death_layer):
 		var lbl := _death_layer.find_child("DeathSummary", true, false) as Label
 		if lbl:
-			lbl.text = "Sobreviveu %d dia(s)  •  Eliminou %d zumbi(s)" % [survival_stats.day_count, survival_stats.kills]
+			lbl.text = "Sobreviveu %d dia(s)  •  Eliminou %d zumbi(s)\n(Seu cadáver anterior vagueará no próximo jogo!)" % [survival_stats.day_count, survival_stats.kills]
 		_death_layer.visible = true
 	get_tree().paused = true
 
