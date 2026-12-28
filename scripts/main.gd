@@ -29,9 +29,14 @@ var _mobile_gas: bool = false
 var _mobile_brake: bool = false
 var _sprint_noise_timer: float = 0.0
 var _gen_noise_timer: float = 0.0
+var _pause_layer: CanvasLayer = null
+var _pause_open: bool = false
 
 
 func _ready() -> void:
+	get_tree().paused = false
+	if bool(get_tree().get_meta("spawn_outside", false)):
+		player.global_position = Vector3(-4.6, 0.14, -3.8)
 	camera_rig.follow_target = player
 	camera_rig.global_position = player.global_position + Vector3(0.0, 0.9, 0.0)
 	player.set_camera_rig(camera_rig)
@@ -74,13 +79,31 @@ func _ready() -> void:
 	touch_controls.weapon_cycle_requested.connect(_on_weapon_cycle)
 	touch_controls.weather_toggle_requested.connect(_on_weather_toggle)
 	touch_controls.flashlight_toggled.connect(_on_flashlight_toggled)
+	touch_controls.menu_pressed.connect(_toggle_pause_menu)
 
-	set_weather_mode(WeatherMode.MORNING_OVERCAST)
+	_build_pause_menu()
+
+	var initial_weather := int(get_tree().get_meta("start_weather", WeatherMode.MORNING_OVERCAST)) % 4
+	set_weather_mode(initial_weather)
 	_on_stats_changed()
-	touch_controls.show_toast("Dia 1 — Casa Inicial. Saqueie a cozinha, use [E] nas portas/luzes ou explore!")
+	if bool(get_tree().get_meta("spawn_outside", false)):
+		touch_controls.show_toast("Dia 1 — Rua Suburbana. Explore, entre nos carros com [E] ou entre na casa!")
+	else:
+		touch_controls.show_toast("Dia 1 — Casa Inicial. Saia pela porta aberta à direita (capacho) ou use [E]!")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_toggle_pause_menu()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_toggle_pause_menu()
+		get_viewport().set_input_as_handled()
+		return
+	if _pause_open:
+		return
 	if event.is_action_pressed("interact"):
 		_handle_interact()
 	elif event.is_action_pressed("flashlight") and _active_vehicle == null:
@@ -89,6 +112,121 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_vehicle_headlights()
 	elif event.is_action_pressed("horn") and _active_vehicle != null:
 		_honk_vehicle_horn()
+
+
+func _build_pause_menu() -> void:
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.name = "PauseMenuLayer"
+	_pause_layer.layer = 20
+	_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+
+	var dimmer := ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.color = Color(0.02, 0.025, 0.02, 0.72)
+	_pause_layer.add_child(dimmer)
+
+	var center_box := CenterContainer.new()
+	center_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(center_box)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(360, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.075, 0.09, 0.08, 0.96)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(0.68, 0.20, 0.16, 0.92)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	sb.corner_radius_bottom_right = 8
+	sb.corner_radius_bottom_left = 8
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	panel.add_theme_stylebox_override("panel", sb)
+	center_box.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "PAUSADO"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
+	vbox.add_child(title)
+
+	var btn_resume := _make_pause_btn("CONTINUAR", true)
+	btn_resume.pressed.connect(_toggle_pause_menu)
+	vbox.add_child(btn_resume)
+
+	var btn_outside := _make_pause_btn("IR PARA A RUA (SAIR DA CASA)", false)
+	btn_outside.pressed.connect(func() -> void:
+		if _active_vehicle != null:
+			_exit_vehicle()
+		player.global_position = Vector3(-4.6, 0.14, -3.8)
+		player.velocity = Vector3.ZERO
+		camera_rig.global_position = player.global_position + Vector3(0.0, 0.9, 0.0)
+		_toggle_pause_menu()
+		touch_controls.show_toast("Você saiu para a varanda / rua!")
+	)
+	vbox.add_child(btn_outside)
+
+	var btn_restart := _make_pause_btn("REINICIAR PARTIDA", false)
+	btn_restart.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	)
+	vbox.add_child(btn_restart)
+
+	var btn_main := _make_pause_btn("VOLTAR AO MENU PRINCIPAL", false)
+	btn_main.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
+	vbox.add_child(btn_main)
+
+	var btn_quit := _make_pause_btn("SAIR DO JOGO", false)
+	btn_quit.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().quit()
+	)
+	vbox.add_child(btn_quit)
+
+
+func _make_pause_btn(text_lbl: String, primary: bool) -> Button:
+	var btn := Button.new()
+	btn.text = text_lbl
+	btn.custom_minimum_size = Vector2(0, 46)
+	btn.add_theme_font_size_override("font_size", 16)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.56, 0.14, 0.12, 0.96) if primary else Color(0.14, 0.16, 0.14, 0.94)
+	sb.border_width_left = 3
+	sb.border_color = Color(0.95, 0.42, 0.32) if primary else Color(0.45, 0.50, 0.42)
+	sb.corner_radius_top_left = 5
+	sb.corner_radius_top_right = 5
+	sb.corner_radius_bottom_right = 5
+	sb.corner_radius_bottom_left = 5
+	btn.add_theme_stylebox_override("normal", sb)
+	var hover := sb.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.70, 0.18, 0.15, 1.0) if primary else Color(0.22, 0.25, 0.22, 0.98)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", sb)
+	btn.add_theme_color_override("font_color", Color(0.96, 0.95, 0.90))
+	return btn
+
+
+func _toggle_pause_menu() -> void:
+	_pause_open = not _pause_open
+	if is_instance_valid(_pause_layer):
+		_pause_layer.visible = _pause_open
+	get_tree().paused = _pause_open
 
 
 func _physics_process(delta: float) -> void:

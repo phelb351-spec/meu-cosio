@@ -22,6 +22,7 @@ signal outfit_cycle_requested
 signal weapon_cycle_requested
 signal weather_toggle_requested
 signal flashlight_toggled
+signal menu_pressed
 
 @onready var joystick_area: Control = $HUDRoot/JoystickArea
 @onready var joystick_knob: Panel = $HUDRoot/JoystickArea/Knob
@@ -141,6 +142,33 @@ func _mount_minimap() -> void:
 	_minimap.offset_bottom = -142.0
 	$HUDRoot.add_child(_minimap)
 
+	var menu_btn := Button.new()
+	menu_btn.name = "BtnPauseMenu"
+	menu_btn.text = "☰ MENU"
+	menu_btn.anchor_left = 1.0
+	menu_btn.anchor_top = 0.0
+	menu_btn.anchor_right = 1.0
+	menu_btn.anchor_bottom = 0.0
+	menu_btn.offset_left = -224.0
+	menu_btn.offset_top = 10.0
+	menu_btn.offset_right = -134.0
+	menu_btn.offset_bottom = 44.0
+	menu_btn.add_theme_font_size_override("font_size", 13)
+	var msb := StyleBoxFlat.new()
+	msb.bg_color = Color(0.10, 0.12, 0.10, 0.88)
+	msb.border_width_left = 1
+	msb.border_width_top = 1
+	msb.border_width_right = 1
+	msb.border_width_bottom = 1
+	msb.border_color = Color(0.68, 0.24, 0.20, 0.90)
+	msb.corner_radius_top_left = 4
+	msb.corner_radius_top_right = 4
+	msb.corner_radius_bottom_right = 4
+	msb.corner_radius_bottom_left = 4
+	menu_btn.add_theme_stylebox_override("normal", msb)
+	menu_btn.pressed.connect(func() -> void: menu_pressed.emit())
+	$HUDRoot.add_child(menu_btn)
+
 
 func update_minimap(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:
 	if is_instance_valid(_minimap):
@@ -253,6 +281,30 @@ func set_flashlight_label(is_on: bool) -> void:
 func set_closeup_label(is_close: bool) -> void:
 	if is_instance_valid(closeup_btn):
 		closeup_btn.text = "Perto" if is_close else "Zomboid"
+
+
+func _input(event: InputEvent) -> void:
+	if _joy_touch_id != -1:
+		if event is InputEventScreenDrag:
+			var ev := event as InputEventScreenDrag
+			if ev.index == _joy_touch_id:
+				var local_pos := ev.position - joystick_area.global_position
+				_update_joystick(local_pos)
+		elif event is InputEventScreenTouch:
+			var ev := event as InputEventScreenTouch
+			if not ev.pressed and ev.index == _joy_touch_id:
+				_joy_touch_id = -1
+				_reset_knob()
+	elif _joy_active_mouse:
+		if event is InputEventMouseMotion:
+			var ev := event as InputEventMouseMotion
+			var local_pos := ev.position - joystick_area.global_position
+			_update_joystick(local_pos)
+		elif event is InputEventMouseButton:
+			var ev := event as InputEventMouseButton
+			if ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+				_joy_active_mouse = false
+				_reset_knob()
 
 
 func _on_joystick_gui_input(event: InputEvent) -> void:

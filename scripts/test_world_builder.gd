@@ -399,14 +399,16 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 	var dark_brick := PBRMaterials.make_pbr("brick_red", Vector3(2.8, 1.4, 2.8), 0.85, 0.018, Color(0.30, 0.25, 0.22), false, false)
 	var stub_h := 0.10
 	_add_box_visual("StubWallZ", cutaway_stubs, Vector3(0.0, 0.12 + stub_h * 0.5, d * 0.5 - t * 0.5), Vector3(w, stub_h, t), cut_cap_mat)
-	# Parede inferior-direita de tijolo escuro estilo jqahrr.jpg com 2 janelinhas escuras!
+	# Parede inferior-direita de tijolo escuro (apenas ao SUL da porta, z >= 1.60 — deixando o vão da porta z=[0.0..1.60] 100% aberto!)
 	var corner_h := 1.72
-	_add_box_visual("StubWallXN", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + stub_h * 0.5, -1.65), Vector3(t, stub_h, 3.3), cut_cap_mat)
-	_add_box_visual("CutBrickCornerX", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + corner_h * 0.5, 1.55), Vector3(t, corner_h, 3.5), dark_brick)
-	_add_box_visual("CutBrickCapX", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + corner_h + 0.015, 1.55), Vector3(t + 0.02, 0.03, 3.52), cut_cap_mat)
-	for cwz in [0.85, 2.15]:
-		_add_box_visual("CutWinFrame", cutaway_stubs, Vector3(w * 0.5 + 0.01, 1.04, cwz), Vector3(0.05, 0.94, 0.72), mats["dark_metal"])
-		_add_box_visual("CutWinGlass", cutaway_stubs, Vector3(w * 0.5 + 0.03, 1.04, cwz), Vector3(0.03, 0.80, 0.58), mats["window_glass"])
+	_add_box_visual("StubWallXN", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + stub_h * 0.5, -1.65), Vector3(t, stub_h, 3.30), cut_cap_mat)
+	_add_box_visual("CutBrickCornerX", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + corner_h * 0.5, 2.45), Vector3(t, corner_h, 1.70), dark_brick)
+	_add_box_visual("CutBrickCapX", cutaway_stubs, Vector3(w * 0.5 - t * 0.5, 0.12 + corner_h + 0.015, 2.45), Vector3(t + 0.02, 0.03, 1.72), cut_cap_mat)
+	_add_box_visual("CutWinFrame", cutaway_stubs, Vector3(w * 0.5 + 0.01, 1.04, 2.45), Vector3(0.05, 0.94, 0.72), mats["dark_metal"])
+	_add_box_visual("CutWinGlass", cutaway_stubs, Vector3(w * 0.5 + 0.03, 1.04, 2.45), Vector3(0.03, 0.80, 0.58), mats["window_glass"])
+	# Soleira e capacho sempre visíveis na saída para deixar a porta 100% óbvia mesmo em cutaway
+	_add_box_visual("DoorThreshold", house, Vector3(w * 0.5 - t * 0.5, 0.138, 0.80), Vector3(t + 0.06, 0.025, 1.56), mats["wood_table"])
+	_add_box_visual("WelcomeMat", house, Vector3(w * 0.5 + 0.52, 0.122, 0.80), Vector3(0.66, 0.02, 1.12), mats["rug"])
 	# Tampas pretas de seção arquitetônica no topo das paredes traseiras
 	_add_box_visual("TopCapZ", cutaway_stubs, Vector3(0.0, h + 0.115, -d * 0.5 + t * 0.5), Vector3(w + 0.02, 0.03, t + 0.02), cut_cap_mat)
 	_add_box_visual("TopCapX", cutaway_stubs, Vector3(-w * 0.5 + t * 0.5, h + 0.115, 0.0), Vector3(t + 0.02, 0.03, d + 0.02), cut_cap_mat)
@@ -452,8 +454,8 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 	_add_window_to_list(cutaway, Vector3(-2.1, 1.75, d * 0.5 + 0.05), 0.0, mats, fade_meshes)
 	_add_window_to_list(cutaway, Vector3(2.1, 1.75, d * 0.5 + 0.05), 0.0, mats, fade_meshes)
 
-	fade_meshes.append(_add_box_visual("FrontWallXNorth", cutaway, Vector3(w * 0.5 - t * 0.5, h * 0.5 + 0.1, -1.45), Vector3(t, h, 3.7), siding_fade))
-	fade_meshes.append(_add_box_visual("FrontWallXSouth", cutaway, Vector3(w * 0.5 - t * 0.5, h * 0.5 + 0.1, 2.45), Vector3(t, h, 1.7), siding_fade))
+	fade_meshes.append(_add_box_visual("FrontWallXNorth", cutaway, Vector3(w * 0.5 - t * 0.5, h * 0.5 + 0.1, -1.65), Vector3(t, h, 3.30), siding_fade))
+	fade_meshes.append(_add_box_visual("FrontWallXSouth", cutaway, Vector3(w * 0.5 - t * 0.5, h * 0.5 + 0.1, 2.45), Vector3(t, h, 1.70), siding_fade))
 	fade_meshes.append(_add_box_visual("DoorHeader", cutaway, Vector3(w * 0.5 - t * 0.5, h - 0.25, 0.8), Vector3(t, 0.72, 1.6), siding_fade))
 	fade_meshes.append(_add_box_visual("DoorFrameN", cutaway, Vector3(w * 0.5 + 0.01, 1.25, 0.0), Vector3(0.10, 2.38, 0.10), fascia_mat))
 	fade_meshes.append(_add_box_visual("DoorFrameS", cutaway, Vector3(w * 0.5 + 0.01, 1.25, 1.60), Vector3(0.10, 2.38, 0.10), fascia_mat))
@@ -504,8 +506,8 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 	house_lights.append(porch_light)
 
 	_add_collider_only("ColHouseZ", house, Vector3(0.0, h * 0.5, d * 0.5 - t * 0.5), Vector3(w, h, t))
-	_add_collider_only("ColHouseXN", house, Vector3(w * 0.5 - t * 0.5, h * 0.5, -1.45), Vector3(t, h, 3.7))
-	_add_collider_only("ColHouseXS", house, Vector3(w * 0.5 - t * 0.5, h * 0.5, 2.45), Vector3(t, h, 1.7))
+	_add_collider_only("ColHouseXN", house, Vector3(w * 0.5 - t * 0.5, h * 0.5, -1.65), Vector3(t, h, 3.30))
+	_add_collider_only("ColHouseXS", house, Vector3(w * 0.5 - t * 0.5, h * 0.5, 2.45), Vector3(t, h, 1.70))
 
 	# Telhado inclinado com testeiras brancas
 	var slope_w := w + 0.9
@@ -594,20 +596,20 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 		var py_base := 0.14 + float(pi + 1) * step_dy
 		_add_box_visual("StairPost", house, Vector3(px_pos, py_base + 0.36, st_z - stair_w * 0.5 + 0.04), Vector3(0.065, 0.76, 0.065), stair_rail_mat)
 
-	# 3. Sofá de couro marrom-espresso escuro + poltrona combinando no canto inferior-direito SEM tapete vermelho (EXATO jqahrr.jpg!)
+	# 3. Sofá de couro marrom-espresso escuro encostado na parede sul + poltrona norte-leste (corredor da porta 100% livre!)
 	var leather_dark := PBRMaterials.make_pbr("fabric_canvas", Vector3(1.2, 1.2, 1.2), 0.48, 0.0, Color(0.28, 0.11, 0.07))
 	var leather_hi := PBRMaterials.make_pbr("fabric_canvas", Vector3(1.2, 1.2, 1.2), 0.44, 0.0, Color(0.36, 0.15, 0.09))
-	# Sofá 2 lugares alinhado com a borda do piso cerâmico, voltado para -X (sala)
-	var sf := Vector3(2.22, 0.14, 0.72)
-	_add_contact_shadow(house, sf + Vector3(0.0, 0.008, 0.0), Vector2(1.25, 2.25))
-	_add_static_box("SofaBase", house, sf + Vector3(0.0, 0.16, 0.0), Vector3(0.86, 0.28, 1.92), leather_dark, true)
-	for sz in [-0.42, 0.42]:
-		_add_box_visual("SofaCushion", house, sf + Vector3(-0.08, 0.36, sz), Vector3(0.68, 0.18, 0.80), leather_hi)
-		_add_box_visual("SofaBack", house, sf + Vector3(0.30, 0.64, sz), Vector3(0.24, 0.50, 0.82), leather_dark)
-	_add_box_visual("SofaArmN", house, sf + Vector3(0.0, 0.46, -0.88), Vector3(0.86, 0.48, 0.20), leather_hi)
-	_add_box_visual("SofaArmS", house, sf + Vector3(0.0, 0.46, 0.88), Vector3(0.86, 0.48, 0.20), leather_hi)
-	# Poltrona marrom-espresso no canto inferior-direito (EXATO jqahrr.jpg!)
-	var ac := Vector3(2.65, 0.14, 2.38)
+	# Sofá 2 lugares ao longo da parede sul (+Z), voltado para -Z (sala), deixando z=[0.0..1.60] 100% livre até a porta!
+	var sf := Vector3(2.38, 0.14, 2.52)
+	_add_contact_shadow(house, sf + Vector3(0.0, 0.008, 0.0), Vector2(2.25, 1.25))
+	_add_static_box("SofaBase", house, sf + Vector3(0.0, 0.16, 0.0), Vector3(1.92, 0.28, 0.86), leather_dark, true)
+	for sx in [-0.42, 0.42]:
+		_add_box_visual("SofaCushion", house, sf + Vector3(sx, 0.36, -0.08), Vector3(0.80, 0.18, 0.68), leather_hi)
+		_add_box_visual("SofaBack", house, sf + Vector3(sx, 0.64, 0.30), Vector3(0.82, 0.50, 0.24), leather_dark)
+	_add_box_visual("SofaArmW", house, sf + Vector3(-0.88, 0.46, 0.0), Vector3(0.20, 0.48, 0.86), leather_hi)
+	_add_box_visual("SofaArmE", house, sf + Vector3(0.88, 0.46, 0.0), Vector3(0.20, 0.48, 0.86), leather_hi)
+	# Poltrona marrom-espresso ao norte da porta (fora da passagem!)
+	var ac := Vector3(3.18, 0.14, -1.05)
 	_add_contact_shadow(house, ac + Vector3(0.0, 0.008, 0.0), Vector2(1.1, 1.1))
 	_add_static_box("ArmchairBase", house, ac + Vector3(0.0, 0.16, 0.0), Vector3(0.86, 0.28, 0.88), leather_dark, true)
 	_add_box_visual("ArmchairCushion", house, ac + Vector3(-0.08, 0.36, 0.0), Vector3(0.66, 0.18, 0.64), leather_hi)
