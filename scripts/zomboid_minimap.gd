@@ -9,6 +9,7 @@ var player_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
 var vehicle_positions: Array[Vector3] = []
 var zombie_positions: Array[Vector3] = []
 var world_span: float = 52.0
+var _redraw_accum: float = 0.2
 
 
 func update_radar(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: Array[Vector3]) -> void:
@@ -16,7 +17,10 @@ func update_radar(p_pos: Vector3, p_dir: Vector3, v_pos: Array[Vector3], z_pos: 
 	player_dir = p_dir
 	vehicle_positions = v_pos
 	zombie_positions = z_pos
-	queue_redraw()
+	_redraw_accum += 0.0166
+	if _redraw_accum >= 0.12:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _world_to_map(wx: float, wz: float) -> Vector2:

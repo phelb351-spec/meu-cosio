@@ -114,8 +114,10 @@ func toggle_headlights() -> bool:
 		if not siren_on:
 			if is_instance_valid(_siren_red):
 				_siren_red.light_energy = 0.0
+				_siren_red.visible = false
 			if is_instance_valid(_siren_blue):
 				_siren_blue.light_energy = 0.0
+				_siren_blue.visible = false
 	return headlights_on
 
 
@@ -201,8 +203,10 @@ func drive_step(delta: float, throttle: float, steer: float, handbrake: bool) ->
 		var red_on := sin(_siren_timer) > 0.0
 		if is_instance_valid(_siren_red):
 			_siren_red.light_energy = 2.6 if red_on else 0.0
+			_siren_red.visible = red_on
 		if is_instance_valid(_siren_blue):
 			_siren_blue.light_energy = 0.0 if red_on else 2.6
+			_siren_blue.visible = not red_on
 
 
 func _set_brake_lights(active: bool) -> void:
@@ -339,7 +343,7 @@ func _build_vehicle() -> void:
 	glass_mat.albedo_texture = PBRMaterials.load_tex("car_glass.png")
 	glass_mat.roughness = 0.14
 	glass_mat.metallic = 0.28
-	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	var chrome_mat := PBRMaterials.make_solid(Color(0.72, 0.75, 0.78), 0.22, 0.78)
 	var plate_mat := PBRMaterials.make_solid(Color(0.86, 0.86, 0.82), 0.58)
@@ -352,7 +356,7 @@ func _build_vehicle() -> void:
 	rim_face_mat.metallic = 0.58
 	rim_face_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	rim_face_mat.alpha_scissor_threshold = 0.5
-	rim_face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	rim_face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	# === CARROCERIA ESCULPIDA CONTÍNUA (LOFTED HULL + VIDROS CONFORMAIS 100% ENCAIXADOS!) ===
 	var stations: Array = []
@@ -524,7 +528,7 @@ func _build_vehicle() -> void:
 	cracked_glass_mat.albedo_texture = PBRMaterials.load_tex("car_glass_cracked.png")
 	cracked_glass_mat.roughness = 0.14
 	cracked_glass_mat.metallic = 0.26
-	cracked_glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	cracked_glass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for gq_idx in range(glass_quads.size()):
 		var gq: Array = glass_quads[gq_idx]
 		var use_gmat: Material = cracked_glass_mat if (style == VehicleStyle.MUSCLE_GOLD and gq_idx == 0) else glass_mat
@@ -579,12 +583,14 @@ func _build_vehicle() -> void:
 		_siren_red.position = Vector3(-0.35, 1.75, 0.20)
 		_siren_red.light_color = Color(1.0, 0.2, 0.15)
 		_siren_red.light_energy = 0.0
+		_siren_red.visible = false
 		_siren_red.omni_range = 8.5
 		_body_tilt.add_child(_siren_red)
 		_siren_blue = OmniLight3D.new()
 		_siren_blue.position = Vector3(0.35, 1.75, 0.20)
 		_siren_blue.light_color = Color(0.2, 0.45, 1.0)
 		_siren_blue.light_energy = 0.0
+		_siren_blue.visible = false
 		_siren_blue.omni_range = 8.5
 		_body_tilt.add_child(_siren_blue)
 	elif style == VehicleStyle.DELIVERY_VAN:

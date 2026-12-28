@@ -46,21 +46,27 @@ func is_player_inside_house(pos: Vector3) -> bool:
 	return _house_bounds.has_point(pos)
 
 
+var _last_foliage_pos: Vector3 = Vector3(999.0, 0.0, 999.0)
+
+
 func update_dynamic_effects(player_pos: Vector3, delta: float) -> void:
 	_flicker_time += delta
-	if is_instance_valid(campfire_light):
+	if is_instance_valid(campfire_light) and campfire_light.visible:
 		campfire_light.light_energy = 2.6 + sin(_flicker_time * 9.5) * 0.40 + cos(_flicker_time * 15.2) * 0.22
 
 	# 0. Não chove dentro da casa! (mantém interior limpo estilo Project Zomboid)
 	if is_instance_valid(rain_particles):
 		var show_rain := _rain_active and not is_player_inside_house(player_pos)
-		rain_particles.visible = show_rain
-		rain_particles.emitting = show_rain
+		if rain_particles.visible != show_rain:
+			rain_particles.visible = show_rain
+			rain_particles.emitting = show_rain
 
-	# 1. Atualiza posição do jogador nos shaders de grama
-	for fmat in _foliage_materials:
-		if is_instance_valid(fmat):
-			fmat.set_shader_parameter("player_world_pos", player_pos)
+	# 1. Atualiza posição do jogador nos shaders de grama somente quando se move
+	if player_pos.distance_squared_to(_last_foliage_pos) > 0.0025:
+		_last_foliage_pos = player_pos
+		for fmat in _foliage_materials:
+			if is_instance_valid(fmat):
+				fmat.set_shader_parameter("player_world_pos", player_pos)
 
 	# 2. Animação suave das portas interativas
 	for d_entry in interactive_doors:
@@ -79,7 +85,11 @@ func update_dynamic_effects(player_pos: Vector3, delta: float) -> void:
 
 		var hide_now := bounds.has_point(player_pos)
 		var target := 0.0 if hide_now else 1.0
+		if absf(cur_alpha - target) < 0.005:
+			continue
 		cur_alpha = lerpf(cur_alpha, target, 1.0 - exp(-10.0 * delta))
+		if absf(cur_alpha - target) < 0.01:
+			cur_alpha = target
 		entry["alpha"] = cur_alpha
 
 		group.visible = cur_alpha > 0.04
@@ -137,14 +147,13 @@ func apply_atmosphere_lighting(rain_on: bool, dark_mode: bool, grid_on: bool) ->
 
 func _refresh_power_lights() -> void:
 	var house_powered := (grid_power_on or generator_running) and house_switch_on
-	# Luz quente âmbar dentro da casa (jqahrr.jpg!) — apaga 100% no Apagão sem gerador!
+	# Luz quente âmbar dentro da casa — desativa visible=false quando 0 (vital p/ FPS mobile GLES3!)
 	for hl in house_lights:
 		if is_instance_valid(hl):
-			if not house_powered:
-				hl.light_energy = 0.0
-			else:
-				hl.light_energy = 1.15 if is_night_dark else 0.55
-	# Janelas externas brilham com luz âmbar quente ao entardecer/noite e apagam no Apagão! (ndfhdb.jpg!)
+			var e := (1.35 if is_night_dark else 0.55) if house_powered else 0.0
+			hl.light_energy = e
+			hl.visible = e > 0.01
+	# Janelas externas brilham com luz âmbar quente ao entardecer/noite e apagam no Apagão!
 	var win_glow := house_powered and is_night_dark
 	for wm in house_window_mats:
 		if is_instance_valid(wm):
@@ -156,13 +165,12 @@ func _refresh_power_lights() -> void:
 		var tv_on := grid_power_on or generator_running
 		tv_screen_mat.emission_enabled = tv_on
 		tv_screen_mat.albedo_color = Color(0.55, 0.78, 0.92) if tv_on else Color(0.08, 0.10, 0.11)
-	# Luzes comerciais, neon e postes de rua (morrem 100% no Apagão!)
+	# Luzes comerciais, neon e postes de rua (desligadas de dia e no Apagão para economizar GPU mobile!)
 	for l in interior_lights:
 		if is_instance_valid(l):
-			if not grid_power_on:
-				l.light_energy = 0.0
-			else:
-				l.light_energy = 2.4 if is_night_dark else 0.75
+			var e_int := (2.4 if is_night_dark else 0.0) if grid_power_on else 0.0
+			l.light_energy = e_int
+			l.visible = e_int > 0.01
 	if is_instance_valid(neon_mat):
 		neon_mat.emission_enabled = grid_power_on
 		neon_mat.albedo_color = Color(1.0, 0.32, 0.62) if grid_power_on else Color(0.26, 0.14, 0.18)
@@ -173,6 +181,7 @@ func _refresh_power_lights() -> void:
 	for sl in street_lights:
 		if is_instance_valid(sl):
 			sl.light_energy = (2.8 if street_on else 0.0)
+			sl.visible = street_on
 
 
 func _build_world() -> void:
@@ -263,8 +272,8 @@ func _build_displaced_terrain() -> void:
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(WORLD_SIZE, WORLD_SIZE)
-	plane.subdivide_width = 160
-	plane.subdivide_depth = 160
+	plane.subdivide_width = 16
+	plane.subdivide_depth = 16
 
 	var terrain_mesh := MeshInstance3D.new()
 	terrain_mesh.name = "DisplacedTerrain"
@@ -276,8 +285,7 @@ func _build_displaced_terrain() -> void:
 	_terrain_mat.shader = shader
 	_terrain_mat.set_shader_parameter("splat_map", _generate_splat_map())
 	_terrain_mat.set_shader_parameter("world_size", WORLD_SIZE)
-	_terrain_mat.set_shader_parameter("uv_tiling", 52.0)
-	_terrain_mat.set_shader_parameter("displacement_strength", 0.055)
+	_terrain_mat.set_shader_parameter("uv_tiling", 48.0)
 	_terrain_mat.set_shader_parameter("wetness", 0.0)
 
 	for slot in [
@@ -288,9 +296,6 @@ func _build_displaced_terrain() -> void:
 		["soil", "tilled_soil"],
 	]:
 		_terrain_mat.set_shader_parameter(slot[0] + "_albedo", PBRMaterials.load_tex(slot[1] + "_albedo.png"))
-		_terrain_mat.set_shader_parameter(slot[0] + "_normal", PBRMaterials.load_tex(slot[1] + "_normal.png"))
-		_terrain_mat.set_shader_parameter(slot[0] + "_height", PBRMaterials.load_tex(slot[1] + "_height.png"))
-		_terrain_mat.set_shader_parameter(slot[0] + "_rough", PBRMaterials.load_tex(slot[1] + "_roughness.png"))
 
 	terrain_mesh.material_override = _terrain_mat
 	_world_root.add_child(terrain_mesh)
@@ -298,7 +303,7 @@ func _build_displaced_terrain() -> void:
 
 func _generate_splat_map() -> ImageTexture:
 	# R = Terra Fazenda | G = Cascalho/Entrada Bege | B = Asfalto | A = Terra Arável (Horta)
-	var res := 384
+	var res := 192
 	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
 
 	for py in range(res):
@@ -728,14 +733,15 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 		bmat.alpha_scissor_threshold = 0.42
 		bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		bmat.roughness = 0.92
-		bmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		for k in range(5):
+		bmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		for k in range(3):
 			var qm := QuadMesh.new()
 			qm.size = Vector2(0.88, 0.76)
 			var qi := MeshInstance3D.new()
 			qi.mesh = qm
-			qi.position = Vector3(cos(float(k) * 1.25) * 0.14, 0.36 + (k % 2) * 0.08, sin(float(k) * 1.25) * 0.14)
-			qi.rotation_degrees = Vector3(-18.0 + (k % 3) * 12.0, float(k) * 36.0, 0.0)
+			qi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			qi.position = Vector3(cos(float(k) * 2.09) * 0.14, 0.36 + (k % 2) * 0.08, sin(float(k) * 2.09) * 0.14)
+			qi.rotation_degrees = Vector3(-18.0 + (k % 3) * 12.0, float(k) * 60.0, 0.0)
 			qi.material_override = bmat
 			bush_node.add_child(qi)
 		if bush_spec[2]:
@@ -751,24 +757,23 @@ func _build_suburban_house(center: Vector3, mats: Dictionary) -> void:
 				fm.size = Vector2(0.74, 0.62)
 				var fi := MeshInstance3D.new()
 				fi.mesh = fm
+				fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				fi.position = Vector3(0.0, 0.44, 0.0)
 				fi.rotation_degrees = Vector3(-12.0, 35.0 + float(fk) * 90.0, 0.0)
 				fi.material_override = fmat
 				bush_node.add_child(fi)
 
-	# 4 lâmpadas difusas altas de teto (iluminação uniforme estilo Project Zomboid, sem vazar pro gramado externo!)
+	# 2 lâmpadas difusas altas de teto (iluminação uniforme leve para mobile GLES3!)
 	for lp in [
-		Vector3(-1.95, 2.75, -1.10),
-		Vector3(1.85, 2.75, -1.10),
-		Vector3(-1.35, 2.65, 1.45),
-		Vector3(1.65, 2.65, 1.35),
+		Vector3(-1.55, 2.75, 0.10),
+		Vector3(1.65, 2.75, -0.10),
 	]:
 		var lamp := OmniLight3D.new()
 		lamp.position = lp
 		lamp.light_color = Color(1.0, 0.87, 0.65)
-		lamp.light_energy = 1.12
-		lamp.omni_range = 9.2
-		lamp.omni_attenuation = 1.05
+		lamp.light_energy = 1.25
+		lamp.omni_range = 10.5
+		lamp.omni_attenuation = 0.95
 		house.add_child(lamp)
 		house_lights.append(lamp)
 
@@ -1501,18 +1506,18 @@ func _build_instanced_trees(mats: Dictionary) -> void:
 	var green_mat := _create_foliage_material("tree_leaves_green.png", true, Color(0.24, 0.34, 0.12))
 	var autumn_mat := _create_foliage_material("tree_leaves_autumn.png", true, Color(0.42, 0.26, 0.10))
 
-	_create_multimesh("TreeCanopyGreenMM", leaf_quad, green_mat, green_leaves, Color(1.0, 1.0, 1.0), 0.14, true)
-	_create_multimesh("TreeCanopyAutumnMM", leaf_quad, autumn_mat, autumn_leaves, Color(1.0, 1.0, 1.0), 0.14, true)
+	_create_multimesh("TreeCanopyGreenMM", leaf_quad, green_mat, green_leaves, Color(1.0, 1.0, 1.0), 0.14, false)
+	_create_multimesh("TreeCanopyAutumnMM", leaf_quad, autumn_mat, autumn_leaves, Color(1.0, 1.0, 1.0), 0.14, false)
 
 
 func _build_instanced_grass_and_weeds() -> void:
-	# 2.800+ tufos de grama + 650+ flores silvestres em 2 draw calls via MultiMeshInstance3D!
+	# Tufos de grama + flores silvestres em 2 draw calls leves para GPU mobile!
 	var grass_transforms: Array[Transform3D] = []
 	var weed_transforms: Array[Transform3D] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9001
 
-	for _i in range(4400):
+	for _i in range(1350):
 		var wx := rng.randf_range(-38.0, 38.0)
 		var wz := rng.randf_range(-34.0, 36.0)
 		if _is_grass_excluded(wx, wz):
@@ -1533,7 +1538,7 @@ func _build_instanced_grass_and_weeds() -> void:
 			grass_transforms.append(xf)
 
 	# Tufos silvestres extras no gramado & acostamento da cena ndfhdb.jpg (X=-28..4, Z=12..36)
-	for _j in range(520):
+	for _j in range(200):
 		var wx2 := rng.randf_range(-28.0, 4.0)
 		var wz2 := rng.randf_range(12.0, 36.0)
 		if _is_grass_excluded(wx2, wz2):
@@ -1680,7 +1685,7 @@ func _build_conifer_pine(pos: Vector3, sc: float, mats: Dictionary) -> void:
 	pmat.alpha_scissor_threshold = 0.38
 	pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	pmat.roughness = 0.92
-	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	for tier in range(5):
 		var ty := (0.95 + float(tier) * 0.72) * sc
@@ -1781,7 +1786,7 @@ func _build_rain_particles() -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "RainParticles"
 	rain_particles.position = Vector3(0.0, 12.0, 0.0)
-	rain_particles.amount = 520
+	rain_particles.amount = 220
 	rain_particles.lifetime = 0.85
 	rain_particles.emitting = false
 	rain_particles.visible = false
@@ -2328,7 +2333,7 @@ func _build_materials() -> Dictionary:
 	win_pz.albedo_texture = PBRMaterials.load_tex("window_pz.png")
 	win_pz.roughness = 0.42
 	win_pz.metallic = 0.06
-	win_pz.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	win_pz.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mats["window_pz"] = win_pz
 
 	mats["picket_white"] = PBRMaterials.make_solid(Color(0.86, 0.86, 0.83), 0.82)

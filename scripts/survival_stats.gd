@@ -125,11 +125,11 @@ func get_active_moodles() -> Array[Dictionary]:
 	if panic > 25.0:
 		list.append({"icon": "!", "label": "Pânico", "color": Color(0.82, 0.22, 0.20)})
 	if stamina < 65.0:
-		list.append({"icon": "⚡", "label": "Cansado", "color": Color(0.78, 0.56, 0.14)})
+		list.append({"icon": "CAN", "label": "Cansado", "color": Color(0.78, 0.56, 0.14)})
 	if hunger > 35.0:
-		list.append({"icon": "🍖", "label": "Fome", "color": Color(0.72, 0.44, 0.16)})
+		list.append({"icon": "FOM", "label": "Fome", "color": Color(0.72, 0.44, 0.16)})
 	if thirst > 35.0:
-		list.append({"icon": "💧", "label": "Sede", "color": Color(0.20, 0.52, 0.78)})
+		list.append({"icon": "SED", "label": "Sede", "color": Color(0.20, 0.52, 0.78)})
 	if list.is_empty():
 		list.append({"icon": "OK", "label": "Bem", "color": Color(0.24, 0.54, 0.28)})
 	return list

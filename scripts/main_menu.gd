@@ -148,7 +148,7 @@ func _build_ui() -> void:
 	vbox.add_child(flex)
 
 	var ver := Label.new()
-	ver.text = "v7 • Godot 4.3 Android / PC"
+	ver.text = "v8 • Godot 4.3 Android / PC"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.55, 0.58, 0.52))
 	vbox.add_child(ver)

@@ -51,6 +51,7 @@ func _ready() -> void:
 	_personal_aura.position = Vector3(0.0, 1.38, 0.0)
 	_personal_aura.light_color = Color(0.76, 0.84, 0.94)
 	_personal_aura.light_energy = 0.0
+	_personal_aura.visible = false
 	_personal_aura.omni_range = 2.8
 	_personal_aura.omni_attenuation = 1.55
 	add_child(_personal_aura)
@@ -60,6 +61,7 @@ func _ready() -> void:
 func set_dark_aura(enabled: bool) -> void:
 	if is_instance_valid(_personal_aura):
 		_personal_aura.light_energy = 0.42 if enabled else 0.0
+		_personal_aura.visible = enabled
 
 
 func set_camera_rig(cam: ZomboidCamera) -> void:
