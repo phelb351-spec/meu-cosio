@@ -34,6 +34,18 @@ var headlights_on: bool = false
 var siren_on: bool = false
 var fuel: float = 78.0
 var current_speed: float = 0.0
+var has_key: bool = true
+var hotwired: bool = false
+var alarm_active: bool = false
+var cruise_control: bool = false
+var parts: Dictionary = {
+	"engine": 88.0,
+	"battery": 84.0,
+	"tires": 92.0,
+	"brakes": 86.0,
+	"hood": 90.0,
+	"windshield": 95.0,
+}
 
 var _visual_root: Node3D
 var _body_tilt: Node3D
@@ -52,6 +64,13 @@ var _steer_angle: float = 0.0
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1 | 4
+	# Variedade realista PZ: alguns carros começam sem chave / condição usada
+	var seed_v := int(abs(position.x * 19.0 + position.z * 31.0))
+	has_key = (seed_v % 3 != 0)
+	parts["engine"] = clampf(62.0 + float((seed_v * 7) % 38), 35.0, 100.0)
+	parts["battery"] = clampf(55.0 + float((seed_v * 11) % 44), 30.0, 100.0)
+	parts["tires"] = clampf(68.0 + float((seed_v * 13) % 32), 45.0, 100.0)
+	parts["hood"] = clampf(65.0 + float((seed_v * 5) % 35), 40.0, 100.0)
 	_build_vehicle()
 
 
@@ -76,6 +95,54 @@ func get_display_name() -> String:
 	return "Veículo"
 
 
+func can_start_engine() -> bool:
+	return (has_key or hotwired) and float(parts["engine"]) > 10.0 and float(parts["battery"]) > 5.0 and fuel > 0.2
+
+
+func try_hotwire(mechanics_skill: int) -> Dictionary:
+	if has_key or hotwired:
+		return {"ok": true, "msg": "Carro já tem chave ou ligação direta!"}
+	var chance := clampf(0.45 + float(mechanics_skill) * 0.20, 0.45, 0.96)
+	if has_node("/root/PZAudio"):
+		get_node("/root/PZAudio").play_sfx("spark", -4.0, 0.14)
+	if randf() <= chance:
+		hotwired = true
+		return {"ok": true, "msg": "Ligação direta (Hotwire) feita! Motor pronto!"}
+	alarm_active = true
+	noise_emitted.emit(global_position, 32.0)
+	return {"ok": false, "msg": "Falhou o hotwire — ALARME DISPAROU!", "alarm": true}
+
+
+func siphon_fuel(max_amount: float = 35.0) -> float:
+	var take := minf(fuel, max_amount)
+	fuel = maxf(0.0, fuel - take)
+	return take
+
+
+func repair_part(part_name: String, amount: float = 28.0) -> void:
+	if parts.has(part_name):
+		parts[part_name] = minf(100.0, float(parts[part_name]) + amount)
+
+
+func toggle_alarm() -> bool:
+	alarm_active = not alarm_active
+	if alarm_active:
+		noise_emitted.emit(global_position, 32.0)
+	return alarm_active
+
+
+func toggle_cruise() -> bool:
+	cruise_control = not cruise_control
+	return cruise_control
+
+
+func apply_collision_damage(impact: float) -> void:
+	parts["hood"] = maxf(0.0, float(parts["hood"]) - impact * 12.0)
+	parts["engine"] = maxf(0.0, float(parts["engine"]) - impact * 7.5)
+	parts["windshield"] = maxf(0.0, float(parts["windshield"]) - impact * 5.0)
+	parts["tires"] = maxf(0.0, float(parts["tires"]) - impact * 3.0)
+
+
 func get_speed_kmh() -> int:
 	return int(round(absf(current_speed) * 4.8))
 
@@ -96,6 +163,7 @@ func set_occupied(occupied: bool) -> void:
 	is_occupied = occupied
 	if not occupied:
 		_steer_angle = 0.0
+		cruise_control = false
 		_set_brake_lights(false)
 
 
@@ -130,6 +198,7 @@ func refuel(amount: float) -> void:
 
 
 func drive_step(delta: float, throttle: float, steer: float, handbrake: bool) -> void:
+	var engine_ok := can_start_engine()
 	var has_fuel := fuel > 0.1
 	var braking := false
 
@@ -137,6 +206,10 @@ func drive_step(delta: float, throttle: float, steer: float, handbrake: bool) ->
 		throttle = 0.0
 		steer = 0.0
 		handbrake = true
+	elif not engine_ok:
+		throttle = 0.0
+	elif cruise_control and absf(throttle) < 0.05 and not handbrake:
+		throttle = 0.52
 
 	if handbrake:
 		current_speed = move_toward(current_speed, 0.0, brake_rate * 1.35 * delta)
@@ -180,7 +253,9 @@ func drive_step(delta: float, throttle: float, steer: float, handbrake: bool) ->
 	if get_slide_collision_count() > 0 and absf(prev_speed) > 3.2:
 		var new_horiz := Vector2(velocity.x, velocity.z).length()
 		if new_horiz < absf(prev_speed) * 0.55:
-			vehicle_impact.emit(clampf(absf(prev_speed) / 10.0, 0.2, 1.0))
+			var imp := clampf(absf(prev_speed) / 10.0, 0.2, 1.0)
+			apply_collision_damage(imp)
+			vehicle_impact.emit(imp)
 			current_speed *= 0.35
 
 	for fw in _front_wheels:

@@ -93,10 +93,10 @@ func _build_ui() -> void:
 
 	var tips := Label.new()
 	tips.text = (
-		"• NOVO v10: Áudio procedural completo (passos, tiro, impacto, chuva, trovão, alarme, helicóptero e susto!).\n"
-		+ "• SAÚDE & CORPO: 12 partes do corpo, bandagem suja, costura, tala, dor, febre, fadiga, sono/pesadelo, exercício e skills/XP.\n"
-		+ "• BASE & SOBREVIVÊNCIA: Barricada, desmontar móvel, corda de lençol, coletor de chuva, ferver água, horta, molotov/fogueira, TV/VHS e Safehouse.\n"
-		+ "• SANDBOX & CO-OP LAN: Profissões, traços, Sprinters, Multi-Hit e Multiplayer ENet Wi-Fi!"
+		"• NOVO v11: Mecânica de carro por peça (aba CARRO: Hotwire, Sifão, Reparo, Alarme, Piloto Auto.), barricadas/barril/corda/covas 3D reais!\n"
+		+ "• ZUMBIS & LOOT: Zumbis batem e derrubam barricadas/portas, saque em cadáveres com [E], Sprinters e jump-scare.\n"
+		+ "• ÁUDIO & MAPA: Foley procedural em camadas (impacto, tiro, martelo, faísca, pulo animado [V]) e Mapa pergaminho com pins.\n"
+		+ "• CO-OP LAN: Multiplayer ENet Wi-Fi com chat local e Safehouse!"
 	)
 	tips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tips.add_theme_font_size_override("font_size", 15)
@@ -175,7 +175,7 @@ func _build_ui() -> void:
 	vbox.add_child(flex)
 
 	var ver := Label.new()
-	ver.text = "v10 • 100 Sistemas PZ • Android / PC Co-op"
+	ver.text = "v11 • 100 Sistemas PZ + Props 3D + Mecânica Carro"
 	ver.add_theme_font_size_override("font_size", 13)
 	ver.add_theme_color_override("font_color", Color(0.55, 0.58, 0.52))
 	vbox.add_child(ver)

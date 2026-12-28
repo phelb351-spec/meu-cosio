@@ -44,6 +44,21 @@ var all_zombies_ref: Array = []
 var _visual_seed: int = 0
 var _jumpscare_fired: bool = false
 var is_previous_player_corpse: bool = false
+var corpse_looted: bool = false
+
+
+func roll_corpse_loot() -> Dictionary:
+	corpse_looted = true
+	var table := [
+		{"item": "ripped_sheet", "qty": 2, "name": "Tecido Rasgado"},
+		{"item": "bandage", "qty": 1, "name": "Bandagem Limpa"},
+		{"item": "ammo", "qty": 6, "name": "Balas 9mm"},
+		{"item": "cigarettes", "qty": 2, "name": "Cigarros"},
+		{"item": "painkiller", "qty": 1, "name": "Analgésicos"},
+		{"item": "battery", "qty": 1, "name": "Pilha Lanterna"},
+		{"item": "food", "qty": 1, "name": "Enlatado"},
+	]
+	return table[_rng.randi() % table.size()]
 
 var _rig: Node3D
 var _shadow: MeshInstance3D

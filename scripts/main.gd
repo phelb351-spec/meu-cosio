@@ -42,6 +42,8 @@ var pz_systems: PZSystems = null
 var pz_panels: PZPanels = null
 var _speed_modes: Array[float] = [1.0, 2.0, 3.0]
 var _speed_idx: int = 0
+var _nearby_corpse: ZomboidZombie = null
+var _door_bash_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -192,6 +194,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
 		if is_instance_valid(pz_panels):
 			pz_panels.toggle_open()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		if is_instance_valid(pz_systems) and _active_vehicle == null:
+			pz_systems.craft_or_action("window_jump")
 		return
 	if _pause_open:
 		return
@@ -398,6 +404,24 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(pz_systems):
 		pz_systems.step(delta, is_raining, _weather_mode == WeatherMode.RAINY_NIGHT_FOG)
 		corpse_n = pz_systems.get_corpse_nausea_at(focus_pos)
+		_door_bash_timer += delta
+		if _door_bash_timer >= 2.2:
+			_door_bash_timer = 0.0
+			for di in range(world_builder.interactive_doors.size()):
+				var dr: Dictionary = world_builder.interactive_doors[di]
+				if bool(dr["is_open"]):
+					continue
+				for z in world_builder.zombies:
+					if is_instance_valid(z) and z.ai_state == ZomboidZombie.AIState.CHASE and z.global_position.distance_to(dr["pos"]) < 1.95:
+						if has_node("/root/PZAudio"):
+							get_node("/root/PZAudio").play_sfx("door_bash", -5.0, 0.12)
+						camera_rig.add_shake(0.05)
+						if not pz_systems.damage_barricade(di):
+							world_builder.toggle_door(dr)
+							if has_node("/root/PZAudio"):
+								get_node("/root/PZAudio").play_sfx("door_break", -4.0)
+							touch_controls.show_toast("A PORTA FOI ARROMBADA!")
+						break
 
 	survival_stats.update_stats(
 		delta,
@@ -456,6 +480,7 @@ func _update_proximity_interactions() -> void:
 	_nearby_vehicle = null
 	_nearby_loot = {}
 	_nearby_door = {}
+	_nearby_corpse = null
 	_near_light_switch = false
 	_near_generator = false
 
@@ -469,7 +494,8 @@ func _update_proximity_interactions() -> void:
 			_nearby_vehicle = car
 
 	if _nearby_vehicle != null:
-		touch_controls.set_context_prompt("[E] ENTRAR: %s" % _nearby_vehicle.get_display_name())
+		var k_tag := "" if (_nearby_vehicle.has_key or _nearby_vehicle.hotwired) else " [SEM CHAVE]"
+		touch_controls.set_context_prompt("[E] ENTRAR: %s%s" % [_nearby_vehicle.get_display_name(), k_tag])
 		return
 
 	if player.global_position.distance_to(world_builder.generator_pos) < 2.2:
@@ -489,6 +515,18 @@ func _update_proximity_interactions() -> void:
 
 	if not _nearby_loot.is_empty():
 		touch_controls.set_context_prompt("[E] SAQUEAR: %s" % _nearby_loot["label"])
+		return
+
+	# Saquear cadáveres de zumbis (#23)!
+	var best_corpse_d := 1.9
+	for z in world_builder.zombies:
+		if is_instance_valid(z) and z.visible and z.ai_state == ZomboidZombie.AIState.DEAD and not z.corpse_looted:
+			var dc := player.global_position.distance_to(z.global_position)
+			if dc < best_corpse_d:
+				best_corpse_d = dc
+				_nearby_corpse = z
+	if _nearby_corpse != null:
+		touch_controls.set_context_prompt("[E] SAQUEAR CADÁVER (Zumbi)")
 		return
 
 	if player.global_position.distance_to(world_builder.light_switch_pos) < 1.9:
@@ -525,6 +563,11 @@ func _handle_interact() -> void:
 		survival_stats.add_loot(_nearby_loot["item"], _nearby_loot["qty"], _nearby_loot["item_name"])
 		touch_controls.set_context_prompt("")
 		return
+	if _nearby_corpse != null and not _nearby_corpse.corpse_looted:
+		var loot := _nearby_corpse.roll_corpse_loot()
+		survival_stats.add_loot(str(loot["item"]), int(loot["qty"]), str(loot["name"]))
+		touch_controls.set_context_prompt("")
+		return
 	if _near_light_switch:
 		var sw := world_builder.toggle_house_light_switch()
 		if has_node("/root/NetManager"):
@@ -539,6 +582,8 @@ func _handle_interact() -> void:
 		var opened := world_builder.toggle_door(_nearby_door)
 		if d_idx >= 0 and has_node("/root/NetManager"):
 			get_node("/root/NetManager").send_world_action("door", d_idx)
+		if has_node("/root/PZAudio"):
+			get_node("/root/PZAudio").play_sfx("door", -6.0, 0.08)
 		_broadcast_noise(player.global_position, 5.5)
 		touch_controls.show_toast("Porta aberta" if opened else "Porta fechada")
 
@@ -555,7 +600,10 @@ func _enter_vehicle(car: ZomboidVehicle) -> void:
 	camera_rig.target_zoom = 14.8
 	touch_controls.set_driving_mode(true)
 	touch_controls.set_state_text("DIRIGINDO")
-	touch_controls.show_toast("Entrou em: %s (L = Farol, H = Buzina)" % car.get_display_name())
+	if not car.has_key and not car.hotwired:
+		touch_controls.show_toast("SEM CHAVE! Abra SOBREV. > CARRO para Ligação Direta (Hotwire)!")
+	else:
+		touch_controls.show_toast("Entrou em: %s (L = Farol, H = Buzina)" % car.get_display_name())
 
 
 func _exit_vehicle() -> void:

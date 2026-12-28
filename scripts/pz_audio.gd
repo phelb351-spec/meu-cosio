@@ -110,26 +110,45 @@ func _build_all_streams() -> void:
 	_streams["step_wood"] = _make_thump(0.07, 130.0, 68.0, 0.35, false)
 	_streams["step_asphalt"] = _make_thump(0.055, 220.0, 110.0, 0.26, false)
 	_streams["step_gravel"] = _make_noise_burst(0.075, 0.32, 0.65, false)
-	_streams["melee_hit"] = _make_thump(0.14, 155.0, 42.0, 0.85, false)
-	_streams["stomp"] = _make_thump(0.18, 120.0, 32.0, 0.92, false)
-	_streams["shove"] = _make_noise_burst(0.11, 0.40, 0.72, false)
-	_streams["gunshot"] = _make_gunshot(0.24, false)
-	_streams["gunshot_sup"] = _make_gunshot(0.13, true)
+	_streams["melee_hit"] = _make_melee_foley(0.18, 165.0, 38.0, 0.90)
+	_streams["stomp"] = _make_melee_foley(0.22, 118.0, 26.0, 0.95)
+	_streams["shove"] = _make_noise_burst(0.12, 0.42, 0.68, false)
+	_streams["gunshot"] = _make_gunshot(0.32, false)
+	_streams["gunshot_sup"] = _make_gunshot(0.15, true)
 	_streams["reload"] = _make_click(0.10, 880.0, 0.48)
 	_streams["jam_click"] = _make_click(0.05, 1350.0, 0.42)
 	_streams["door"] = _make_thump(0.18, 95.0, 52.0, 0.55, false)
-	_streams["door_bash"] = _make_thump(0.20, 110.0, 36.0, 0.78, false)
+	_streams["door_bash"] = _make_melee_foley(0.22, 108.0, 32.0, 0.82)
+	_streams["door_break"] = _make_glass_shatter(0.38)
 	_streams["glass_break"] = _make_glass_shatter(0.42)
-	_streams["jumpscare"] = _make_jumpscare_sting(0.75)
+	_streams["jumpscare"] = _make_jumpscare_sting(0.78)
 	_streams["shout"] = _make_tone_sweep(0.28, 320.0, 480.0, 0.50)
 	_streams["whisper"] = _make_noise_burst(0.14, 0.22, 0.78, false)
 	_streams["thunder"] = _make_thunder(1.4)
 	_streams["horn"] = _make_horn(0.35)
-	_streams["loot"] = _make_click(0.08, 620.0, 0.35)
+	_streams["loot"] = _make_noise_burst(0.09, 0.30, 0.55, false)
+	_streams["spark"] = _make_click(0.12, 2200.0, 0.52)
+	_streams["hammer"] = _make_click(0.09, 540.0, 0.64)
+	_streams["vault"] = _make_noise_burst(0.16, 0.34, 0.72, false)
 	_streams["rain"] = _make_rain_loop(1.2)
 	_streams["alarm"] = _make_alarm_loop(0.6)
 	_streams["heli"] = _make_heli_loop(0.9)
 	_streams["tension"] = _make_tension_loop(1.5)
+
+
+func _make_melee_foley(dur: float, f0: float, f1: float, amp: float) -> AudioStreamWAV:
+	# Camada dupla estilo PZ: soco grave + estalo seco de impacto nos primeiros 25ms!
+	var n := int(dur * SAMPLE_RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var phase := 0.0
+	for i in range(n):
+		var t := float(i) / float(n)
+		phase += TAU * lerpf(f0, f1, t) / float(SAMPLE_RATE)
+		var body_thud := sin(phase) * pow(1.0 - t, 1.8) * 0.72
+		var crack := _rng.randf_range(-1.0, 1.0) * exp(-t * 28.0) * 0.55
+		s[i] = (body_thud + crack) * amp
+	return _pack_wav(s, false)
 
 
 func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:

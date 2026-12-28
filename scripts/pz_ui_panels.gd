@@ -91,6 +91,7 @@ func _build_shell() -> void:
 		["body", "CORPO"],
 		["inv", "MOCHILA"],
 		["craft", "CRIAR / BASE"],
+		["car", "CARRO"],
 		["map", "MAPA"],
 		["net", "REDE / CHAT"],
 	]:
@@ -135,6 +136,8 @@ func _refresh_tab() -> void:
 			_fill_inventory_tab()
 		"craft":
 			_fill_craft_tab()
+		"car":
+			_fill_car_tab()
 		"map":
 			_fill_map_tab()
 		"net":
@@ -294,6 +297,112 @@ func _fill_craft_tab() -> void:
 		grid.add_child(b)
 
 
+func _fill_car_tab() -> void:
+	var car: ZomboidVehicle = active_vehicle_cb.call() if active_vehicle_cb.is_valid() else null
+	if car == null:
+		var empty_l := Label.new()
+		empty_l.text = "Aproxime-se ou entre em um veículo para ver a mecânica, fazer ligação direta (Hotwire), reparar peças ou sifonar gasolina!"
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.add_theme_color_override("font_color", Color(0.92, 0.88, 0.72))
+		_tab_body.add_child(empty_l)
+		return
+
+	var key_txt := "COM CHAVE" if car.has_key else ("LIG. DIRETA OK" if car.hotwired else "SEM CHAVE (Hotwire!)")
+	var hdr := Label.new()
+	hdr.text = "%s   |   %s   |   Gasolina: %d%%   |   Alarme: %s" % [
+		car.get_display_name(), key_txt, int(car.fuel), "ON" if car.alarm_active else "OFF"
+	]
+	hdr.add_theme_color_override("font_color", Color(0.96, 0.92, 0.76))
+	_tab_body.add_child(hdr)
+
+	var pgrid := GridContainer.new()
+	pgrid.columns = 2
+	pgrid.add_theme_constant_override("h_separation", 12)
+	pgrid.add_theme_constant_override("v_separation", 6)
+	_tab_body.add_child(pgrid)
+	for pk in [["engine", "Motor"], ["battery", "Bateria"], ["tires", "Pneus"], ["brakes", "Freios"], ["hood", "Capô"], ["windshield", "Para-brisa"]]:
+		var val := int(car.parts.get(pk[0], 100.0))
+		var pl := Label.new()
+		pl.text = "%s: %d%%" % [pk[1], val]
+		pl.add_theme_color_override("font_color", Color(0.68, 0.92, 0.58) if val >= 65 else (Color(0.95, 0.76, 0.25) if val >= 35 else Color(0.96, 0.28, 0.22)))
+		pgrid.add_child(pl)
+
+	var agrid := GridContainer.new()
+	agrid.columns = 2
+	agrid.add_theme_constant_override("h_separation", 8)
+	agrid.add_theme_constant_override("v_separation", 6)
+	_tab_body.add_child(agrid)
+
+	var b_hot := _btn("Ligação Direta (Hotwire)", not car.has_key and not car.hotwired)
+	b_hot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_hot.pressed.connect(func() -> void:
+		var res := car.try_hotwire(int(stats.skills.get("mechanics", 0)))
+		stats.status_message.emit(str(res["msg"]))
+		if res.get("alarm", false):
+			systems.trigger_alarm(car.global_position)
+		_refresh_tab()
+	)
+	agrid.add_child(b_hot)
+
+	var b_siph := _btn("Sifonar Gasolina (+Galão)", false)
+	b_siph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_siph.pressed.connect(func() -> void:
+		var got := car.siphon_fuel(35.0)
+		if got > 5.0:
+			stats.inventory["fuel"] = int(stats.inventory.get("fuel", 0)) + 1
+			stats.status_message.emit("Sifonou %.0f%% -> +1 Galão Gasolina!" % got)
+		else:
+			stats.status_message.emit("Tanque vazio!")
+		_refresh_tab()
+	)
+	agrid.add_child(b_siph)
+
+	var b_rep := _btn("Reparar Motor (+28%)", false)
+	b_rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_rep.pressed.connect(func() -> void:
+		car.repair_part("engine", 28.0)
+		car.repair_part("hood", 20.0)
+		stats.add_xp("mechanics", 16.0)
+		if has_node("/root/PZAudio"):
+			get_node("/root/PZAudio").play_sfx("hammer", -6.0)
+		stats.status_message.emit("Motor e capô reparados! (+Mecânica)")
+		_refresh_tab()
+	)
+	agrid.add_child(b_rep)
+
+	var b_tir := _btn("Reparar Pneus/Freios", false)
+	b_tir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_tir.pressed.connect(func() -> void:
+		car.repair_part("tires", 30.0)
+		car.repair_part("brakes", 30.0)
+		stats.add_xp("mechanics", 12.0)
+		stats.status_message.emit("Pneus e freios revisados!")
+		_refresh_tab()
+	)
+	agrid.add_child(b_tir)
+
+	var b_alm := _btn("Alarme / Sirene: " + ("ON" if car.alarm_active else "OFF"), false)
+	b_alm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_alm.pressed.connect(func() -> void:
+		var on := car.toggle_alarm()
+		if on:
+			systems.trigger_alarm(car.global_position)
+		else:
+			systems.alarm_timer = 0.0
+		_refresh_tab()
+	)
+	agrid.add_child(b_alm)
+
+	var b_cru := _btn("Piloto Automático: " + ("ON" if car.cruise_control else "OFF"), false)
+	b_cru.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_cru.pressed.connect(func() -> void:
+		var on := car.toggle_cruise()
+		stats.status_message.emit("Piloto Automático: " + ("ON" if on else "OFF"))
+		_refresh_tab()
+	)
+	agrid.add_child(b_cru)
+
+
 func _fill_map_tab() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -310,12 +419,20 @@ func _fill_map_tab() -> void:
 		)
 		row.add_child(mb)
 
+	# Mapa visual em pergaminho ampliado estilo Project Zomboid!
+	var big_map := ZomboidMinimap.new()
+	big_map.custom_minimum_size = Vector2(0, 260)
+	big_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	big_map.world_span = 68.0
+	big_map.update_radar(player.global_position, player._facing_dir, [], [])
+	_tab_body.add_child(big_map)
+
 	var list_lbl := Label.new()
-	var lines := "Marcadores no Mapa (clique acima para anotar sua posição atual):\n"
+	var lines := "Anotações:\n"
 	if has_node("/root/PZConfig"):
 		var markers: Array = get_node("/root/PZConfig").map_markers
 		if markers.is_empty():
-			lines += "• Nenhum marcador ainda."
+			lines += "• Nenhum marcador ainda (toque nos botões acima para anotar sua posição)."
 		else:
 			for mk in markers:
 				var p2: Vector2 = mk["pos"]

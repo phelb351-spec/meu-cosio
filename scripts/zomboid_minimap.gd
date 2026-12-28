@@ -58,12 +58,26 @@ func _draw() -> void:
 	_draw_world_rect(Rect2(-12.9, 6.7, 6.8, 5.6), Color(0.76, 0.54, 0.34, 0.98), sc, Color(0.34, 0.22, 0.12, 0.95))
 	_draw_world_rect(Rect2(-13.0, -36.0, 18.0, 8.5), Color(0.66, 0.38, 0.34, 0.98), sc, Color(0.32, 0.16, 0.14, 0.95))
 
+	# Safehouse reivindicada (borda verde estilo PZ!)
+	if has_node("/root/PZConfig") and bool(get_node("/root/PZConfig").safehouse_claimed):
+		var shr: Rect2 = get_node("/root/PZConfig").safehouse_rect
+		_draw_world_rect(shr, Color(0.24, 0.72, 0.30, 0.25), sc, Color(0.18, 0.68, 0.24, 0.95))
+
 	# Veículos (retângulos cinza-azulado escuros)
 	for vp in vehicle_positions:
 		var mp := _world_to_map(vp.x, vp.z)
 		if rect.has_point(mp):
 			draw_rect(Rect2(mp - Vector2(3.5, 2.2), Vector2(7.0, 4.4)), Color(0.14, 0.22, 0.42, 0.96), true)
 			draw_rect(Rect2(mp - Vector2(3.5, 2.2), Vector2(7.0, 4.4)), Color(0.05, 0.08, 0.14, 0.9), false, 1.0)
+
+	# Marcadores anotados no mapa (#74!)
+	if has_node("/root/PZConfig"):
+		for mk in get_node("/root/PZConfig").map_markers:
+			var p2: Vector2 = mk["pos"]
+			var mp2 := _world_to_map(p2.x, p2.y)
+			if rect.has_point(mp2):
+				draw_circle(mp2, 4.5, mk["color"])
+				draw_circle(mp2, 4.5, Color(0.08, 0.08, 0.08), false)
 
 	# Seta triangular vermelha + ponto do jogador (EXATO 89zxyi.png!)
 	var p_pt := size * 0.5
